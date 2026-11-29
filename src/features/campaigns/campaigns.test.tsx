@@ -362,6 +362,19 @@ describe('QR impreso', () => {
     expect(screen.queryByRole('button', { name: /Pedir/ })).not.toBeInTheDocument();
   });
 
+  it('con un backend anterior a los pedidos (sin qrRequest, con targetUrl) no se rompe', async () => {
+    const { qrRequest: _omitido, ...anterior } = mockCampaigns[0]!;
+    server.use(
+      http.get(`${API_BASE_URL}/businesses/:b/campaigns/:c`, () =>
+        HttpResponse.json({ ...anterior, targetUrl: 'http://localhost:5173/r/cafe-de-la-esquina/mostrador' }),
+      ),
+    );
+    renderApp([detalle('urn:campaign:mostrador')]);
+
+    expect(await screen.findByText('Todavía no pediste el QR de esta campaña.')).toBeInTheDocument();
+    expect(screen.queryByText(/\/r\//)).not.toBeInTheDocument();
+  });
+
   it('muestra el mensaje propio si la campaña no existe', async () => {
     renderApp([detalle('urn:campaign:no-existe')]);
 

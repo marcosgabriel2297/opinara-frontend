@@ -32,8 +32,12 @@ export const campaignSchema = z.object({
      */
     googleClicks: z.number(),
   }),
-  /** El pedido más reciente; `null` en campañas anteriores a los pedidos. */
-  qrRequest: qrRequestSchema.nullable(),
+  /**
+   * El pedido más reciente; `null` en campañas anteriores a los pedidos. Con `default`, un backend
+   * anterior a los pedidos (que no lo manda) no rompe la respuesta: el frontend se puede publicar
+   * antes que el backend.
+   */
+  qrRequest: qrRequestSchema.nullable().default(null),
   createdAt: z.string().optional(),
 });
 
