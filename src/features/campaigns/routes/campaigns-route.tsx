@@ -100,7 +100,6 @@ export default function CampaignsRoute() {
           <CreateCampaignForm
             businessUrn={business.urn}
             businessName={business.name}
-            businessSlug={business.slug}
             locations={locations}
             onCancel={() => {
               setCreating(false);

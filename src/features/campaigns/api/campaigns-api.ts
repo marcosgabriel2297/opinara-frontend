@@ -1,14 +1,6 @@
 import { api } from '@/lib/http';
 
-import {
-  campaignSchema,
-  campaignsSchema,
-  generatedQrSchema,
-  scansByWeekSchema,
-  type Campaign,
-  type GeneratedQr,
-  type ScansByWeek,
-} from './schemas';
+import { campaignSchema, campaignsSchema, scansByWeekSchema, type Campaign, type ScansByWeek } from './schemas';
 
 const base = (businessUrn: string) => `/businesses/${encodeURIComponent(businessUrn)}/campaigns`;
 
@@ -31,9 +23,12 @@ export function createCampaign(businessUrn: string, input: CreateCampaignInput):
   return api.post(base(businessUrn), { body: input, schema: campaignSchema });
 }
 
-/** Genera (o regenera) el QR. Requiere OWNER o ADMIN. */
-export function generateQr(businessUrn: string, campaignUrn: string): Promise<GeneratedQr> {
-  return api.post(`${base(businessUrn)}/${encodeURIComponent(campaignUrn)}/qr`, { schema: generatedQrSchema });
+/**
+ * Pide el QR impreso (o una reimpresión). Requiere OWNER o ADMIN. Si ya hay un pedido abierto, el
+ * backend devuelve ese: no hay riesgo de duplicarlo con un doble clic.
+ */
+export function requestQr(businessUrn: string, campaignUrn: string): Promise<Campaign> {
+  return api.post(`${base(businessUrn)}/${encodeURIComponent(campaignUrn)}/qr-request`, { schema: campaignSchema });
 }
 
 /** Escaneos por semana: de una campaña o, con `campaignUrn` `null`, de todo el negocio. */

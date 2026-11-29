@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 
 import { API_BASE_URL } from '@/lib/http';
 
-import { apiErrorBody, mockBusiness, mockCampaigns, mockQrPngDataUrl } from '../fixtures';
+import { apiErrorBody, mockCampaigns } from '../fixtures';
 import { mockState } from '../state';
 
 const base = `${API_BASE_URL}/businesses/:businessUrn/campaigns`;
@@ -79,7 +79,13 @@ export const campaignHandlers = [
       slug,
       locationUrn: body.locationUrn ?? '',
       stats: { scans: 0, googleClicks: 0 },
-      targetUrl: `http://localhost:5173/r/${mockBusiness.slug}/${slug}`,
+      // Crear la campaña ya pide el QR impreso.
+      qrRequest: {
+        urn: `urn:qr-request:${slug}`,
+        status: 'PENDING' as const,
+        requestedAt: new Date().toISOString(),
+        statusChangedAt: new Date().toISOString(),
+      },
     };
 
     mockState.campaigns = [...mockState.campaigns, created];
@@ -87,12 +93,29 @@ export const campaignHandlers = [
     return HttpResponse.json(created);
   }),
 
-  http.post(`${base}/:campaignUrn/qr`, ({ params }) => {
-    const campaign = mockState.campaigns.find((item) => item.urn === decodeURIComponent(String(params.campaignUrn)));
+  // Como el backend: con un pedido abierto devuelve ese; si no hay o ya se entregó, abre uno nuevo.
+  http.post(`${base}/:campaignUrn/qr-request`, ({ params }) => {
+    const urn = decodeURIComponent(String(params.campaignUrn));
+    const campaign = mockState.campaigns.find((item) => item.urn === urn);
     if (campaign === undefined) {
       return HttpResponse.json(apiErrorBody(404, 'CAMPAIGN_NOT_FOUND'), { status: 404 });
     }
 
-    return HttpResponse.json({ targetUrl: campaign.targetUrl, pngDataUrl: mockQrPngDataUrl });
+    if (campaign.qrRequest === null || campaign.qrRequest.status === 'DELIVERED') {
+      const now = new Date().toISOString();
+      const updated = {
+        ...campaign,
+        qrRequest: {
+          urn: `urn:qr-request:${crypto.randomUUID()}`,
+          status: 'PENDING' as const,
+          requestedAt: now,
+          statusChangedAt: now,
+        },
+      };
+      mockState.campaigns = mockState.campaigns.map((item) => (item.urn === urn ? updated : item));
+      return HttpResponse.json(updated, { status: 201 });
+    }
+
+    return HttpResponse.json(campaign, { status: 201 });
   }),
 ];

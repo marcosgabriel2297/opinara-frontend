@@ -3,6 +3,19 @@ import { z } from 'zod';
 export const campaignStatusSchema = z.enum(['ACTIVE', 'PAUSED', 'ARCHIVED']);
 export type CampaignStatus = z.infer<typeof campaignStatusSchema>;
 
+export const qrRequestStatusSchema = z.enum(['PENDING', 'IN_PROGRESS', 'DELIVERED']);
+export type QrRequestStatus = z.infer<typeof qrRequestStatusSchema>;
+
+/** El pedido del QR impreso. El QR y su link no llegan nunca al comercio: los prepara Opinara. */
+export const qrRequestSchema = z.object({
+  urn: z.string(),
+  status: qrRequestStatusSchema,
+  requestedAt: z.string(),
+  statusChangedAt: z.string(),
+});
+
+export type QrRequest = z.infer<typeof qrRequestSchema>;
+
 export const campaignSchema = z.object({
   urn: z.string(),
   name: z.string(),
@@ -19,8 +32,8 @@ export const campaignSchema = z.object({
      */
     googleClicks: z.number(),
   }),
-  /** Lo que el QR codifica. Apunta al frontend, no a la API. */
-  targetUrl: z.string(),
+  /** El pedido más reciente; `null` en campañas anteriores a los pedidos. */
+  qrRequest: qrRequestSchema.nullable(),
   createdAt: z.string().optional(),
 });
 
@@ -28,6 +41,10 @@ export type Campaign = z.infer<typeof campaignSchema>;
 
 export const campaignsSchema = z.array(campaignSchema);
 
+/**
+ * Un QR listo para imprimir. Ya no lo usan las campañas (su QR lo imprime Opinara): queda para el QR
+ * de alta de la tarjeta de sellos, que el comercio sí imprime.
+ */
 export const generatedQrSchema = z.object({
   targetUrl: z.string(),
   /** `data:image/png;base64,…`, listo para `<img>` y para descargar. */
