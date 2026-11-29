@@ -15,6 +15,7 @@ import { useCurrentBusiness } from '@/features/businesses/use-business';
 import { type ConnectionStatus } from '@/features/google/api/schemas';
 import { useGoogleConnection } from '@/features/google/queries';
 import { LocationsSettings } from '@/features/locations/components/locations-settings';
+import { BillingSettingsSummary } from '@/features/billing/components/billing-settings-summary';
 import { errorMessage, t } from '@/i18n';
 
 export default function SettingsRoute() {
@@ -46,6 +47,8 @@ export default function SettingsRoute() {
             </dl>
           </CardContent>
         </Card>
+
+        <BillingSettingsSummary businessUrn={business.urn} />
 
         <LogoSettings business={business} />
 

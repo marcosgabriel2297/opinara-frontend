@@ -1,3 +1,4 @@
+import { type Payment } from '@/features/billing/api/schemas';
 import { type Team } from '@/features/team/api/schemas';
 import { type Business } from '@/features/businesses/api/schemas';
 import { type Campaign } from '@/features/campaigns/api/schemas';
@@ -26,7 +27,14 @@ export const mockBusiness: Business = {
   role: 'OWNER',
   plan: 'REVIEWS_LOYALTY',
   features: ['REVIEWS', 'LOYALTY'],
+  billingBlocked: false,
 };
+
+/** Pagos de ejemplo: al día (el último cubre hasta dentro de un mes). */
+export const mockPayments: Payment[] = [
+  { urn: 'urn:payment:2', paidAt: '2026-11-05', amount: 30000, paidUntil: '2099-12-05', note: 'Transferencia' },
+  { urn: 'urn:payment:1', paidAt: '2026-10-05', amount: 30000, paidUntil: '2026-11-05', note: null },
+];
 
 export const mockTokens = {
   accessToken: 'access-token-de-prueba',

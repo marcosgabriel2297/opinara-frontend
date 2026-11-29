@@ -4,6 +4,7 @@
  */
 export const queryKeys = {
   businesses: () => ['businesses'] as const,
+  billing: (businessUrn: string) => ['businesses', businessUrn, 'billing'] as const,
   business: (businessUrn: string) => ['businesses', businessUrn] as const,
   team: (businessUrn: string) => ['businesses', businessUrn, 'team'] as const,
 

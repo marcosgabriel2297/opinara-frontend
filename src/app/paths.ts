@@ -42,6 +42,8 @@ export const routePatterns = {
   settings: '/settings',
   /** Alta manual de una sucursal, con su Place ID. */
   newLocation: '/settings/locations/new',
+  /** Los pagos del negocio y si está al día. */
+  billing: '/settings/billing',
   google: '/settings/google',
   googleCallback: '/settings/google/callback',
   googleAccounts: '/settings/google/accounts',
@@ -96,6 +98,7 @@ export const paths = {
   loyaltyCard: routePatterns.loyaltyCard,
   settings: routePatterns.settings,
   newLocation: routePatterns.newLocation,
+  billing: routePatterns.billing,
   google: routePatterns.google,
   googleCallback: routePatterns.googleCallback,
   googleAccounts: routePatterns.googleAccounts,

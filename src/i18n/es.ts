@@ -882,6 +882,36 @@ export const t = {
     exit: 'Salir de la demo',
   },
 
+  /** Pagos a Opinara. No hay cobro automático: los carga el equipo de Opinara. */
+  billing: {
+    title: 'Pagos',
+    description: 'Lo que pagaste a Opinara y hasta cuándo está cubierto.',
+    badge: { upToDate: 'Al día', overdue: 'Vencido', none: 'Sin pagos', blocked: 'Bloqueado' },
+    summary: {
+      upToDate: 'Estás al día: tu plan está pago hasta el {date}.',
+      overdue: 'Tu último pago cubrió hasta el {date}. Para seguir usando Opinara, regularizá el pago.',
+      none: 'Todavía no hay pagos registrados.',
+      blocked: 'Tu último pago cubrió hasta el {date}.',
+      blockedNoPayments: 'No hay pagos registrados.',
+    },
+    table: {
+      caption: 'Historial de pagos',
+      paidAt: 'Fecha de pago',
+      amount: 'Monto',
+      paidUntil: 'Cubre hasta',
+      note: 'Detalle',
+      empty: 'Cuando registremos un pago, va a aparecer acá.',
+    },
+    contact: 'Si ves algo que no coincide con lo que pagaste, escribinos a {email}.',
+    settingsAction: 'Ver pagos',
+    blocked: {
+      title: 'Tu cuenta está pausada por falta de pago',
+      contact: 'Para volver a usar Opinara, comunicate con administración: {email}.',
+      customers: 'Tus QR y la tarjeta de sellos siguen funcionando para tus clientes.',
+      switchTo: 'Ir a {business}',
+    },
+  },
+
   nav: {
     home: 'Hoy',
     reviews: 'Reseñas',

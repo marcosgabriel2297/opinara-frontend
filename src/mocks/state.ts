@@ -10,6 +10,7 @@ import {
   mockTeam,
   mockLoyaltyMembers,
   mockLoyaltyProgram,
+  mockPayments,
 } from './fixtures';
 import { type LoyaltyEvent, type LoyaltyProgram } from '@/features/loyalty/api/schemas';
 import { type Location } from '@/features/locations/api/schemas';
@@ -19,6 +20,8 @@ type ConnectionStatus = 'ACTIVE' | 'REVOKED' | 'DISCONNECTED';
 
 interface MockState {
   businesses: (typeof mockBusiness)[];
+  /** Pagos del negocio y si está bloqueado por falta de pago (lo pone el admin). */
+  billing: { payments: typeof mockPayments; blockedAt: string | null };
   connection: { status: ConnectionStatus; connectedAt: string; lastSyncAt?: string } | null;
   /** Nombres de recurso de Google (`locations/{id}`) ya importados. */
   importedLocationNames: Set<string>;
@@ -60,6 +63,7 @@ export const mockState: MockState = createInitialState();
 function createInitialState(): MockState {
   return {
     businesses: [mockBusiness],
+    billing: { payments: mockPayments.map((payment) => ({ ...payment })), blockedAt: null },
     connection: { status: mockGoogleConnection.status, connectedAt: mockGoogleConnection.connectedAt },
     importedLocationNames: new Set([mockImportedLocation.googleName]),
     manualLocations: [],
@@ -119,6 +123,16 @@ export const givenMock = {
   },
   businesses: (businesses: (typeof mockBusiness)[]) => {
     mockState.businesses = businesses;
+  },
+  payments: (payments: typeof mockPayments) => {
+    mockState.billing.payments = payments.map((payment) => ({ ...payment }));
+  },
+  /** Bloquea el negocio de prueba por falta de pago, como lo haría el admin. */
+  billingBlocked: () => {
+    mockState.billing.blockedAt = '2026-11-28T12:00:00.000Z';
+    mockState.businesses = mockState.businesses.map((business) =>
+      business.urn === mockBusiness.urn ? { ...business, billingBlocked: true } : business,
+    );
   },
   connection: (status: ConnectionStatus | null) => {
     mockState.connection = status === null ? null : { status, connectedAt: mockGoogleConnection.connectedAt };
