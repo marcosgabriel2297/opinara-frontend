@@ -22,11 +22,6 @@ export const queryKeys = {
   campaigns: (businessUrn: string) => ['businesses', businessUrn, 'campaigns'] as const,
   campaign: (businessUrn: string, campaignUrn: string) =>
     ['businesses', businessUrn, 'campaigns', campaignUrn] as const,
-  /**
-   * Fuera de `campaigns` a propósito: invalidar la lista (al crear una campaña) no tiene por qué
-   * volver a pedir los QR, que no cambian.
-   */
-  campaignQr: (businessUrn: string, campaignUrn: string) => ['businesses', businessUrn, 'qr', campaignUrn] as const,
 
   /**
    * Las del negocio entero y su resumen, bajo la misma raíz que las de cada sucursal: responder,

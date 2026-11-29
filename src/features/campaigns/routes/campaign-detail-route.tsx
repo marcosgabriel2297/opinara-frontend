@@ -5,30 +5,25 @@ import { paths } from '@/app/paths';
 import { ErrorState } from '@/components/error-state';
 import { BackLink, PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { logoUrl } from '@/features/businesses/logo';
 import { useCurrentBusiness } from '@/features/businesses/use-business';
 import { useLocations } from '@/features/locations/queries';
 import { t } from '@/i18n';
 
 import { CampaignStatsRow } from '../components/campaign-stats';
-import { DestinationCard, LocalUrlWarning } from '../components/destination-card';
-import { QrActions } from '../components/qr-actions';
-import { QrPanel } from '../components/qr-panel';
-import { type QrFormat } from '../qr-formats';
+import { DestinationCard } from '../components/destination-card';
+import { QrRequestCard } from '../components/qr-request-card';
 import { ScanChart } from '../components/scan-chart';
-import { branchLabel, resolveDestination } from '../destination';
-import { useCampaign, useCampaignQr, useScansByWeek } from '../queries';
+import { resolveDestination } from '../destination';
+import { useCampaign, useRequestQr, useScansByWeek } from '../queries';
 
 /**
- * Detalle de una campaña: lo que se viene a buscar es el QR, así que va primero (en el teléfono, el
- * QR y "Imprimir" entran en la primera pantalla); después a dónde lleva y los escaneos.
+ * Detalle de una campaña: en qué está el pedido del QR impreso, los escaneos y a dónde lleva.
  *
- * El QR se pide solo: al abrir, para OWNER/ADMIN y únicamente si la campaña tiene un destino válido
- * (ver `resolveDestination`). Si las sucursales no cargan no hay forma de confirmarlo, así que
- * tampoco se pide.
+ * El comercio no ve el QR ni su link: lo prepara e imprime Opinara (ver `QrRequestCard`). Crear la
+ * campaña ya lo pide; desde acá se pide para las campañas anteriores o para una reimpresión.
  */
 export default function CampaignDetailRoute() {
   const business = useCurrentBusiness();
@@ -36,19 +31,18 @@ export default function CampaignDetailRoute() {
 
   const campaignQuery = useCampaign(business.urn, campaignUrn);
   const locationsQuery = useLocations(business.urn);
+  const requestQr = useRequestQr(business.urn, campaignUrn);
+  const [justRequested, setJustRequested] = useState(false);
 
   const campaign = campaignQuery.data;
   const destination =
     campaign !== undefined && locationsQuery.data !== undefined
       ? resolveDestination(campaign, locationsQuery.data)
       : undefined;
-  const canGenerate = business.role === 'OWNER' || business.role === 'ADMIN';
-  const qrQuery = useCampaignQr(business.urn, campaignUrn, canGenerate && destination?.ok === true);
+  const canRequest = business.role === 'OWNER' || business.role === 'ADMIN';
   const scansQuery = useScansByWeek(business.urn, campaign === undefined ? null : campaign.urn);
-  const [format, setFormat] = useState<QrFormat>('poster');
 
   const location = destination?.location;
-  const branch = location === undefined ? null : branchLabel(business.name, location.title);
 
   return (
     <div className="grid gap-6">
@@ -64,7 +58,7 @@ export default function CampaignDetailRoute() {
         )}
         {campaign !== undefined && (
           <PageHeader
-            className="no-imprimir mb-0"
+            className="mb-0"
             title={campaign.name}
             description={
               <span className="inline-flex flex-wrap items-center gap-2">
@@ -84,7 +78,7 @@ export default function CampaignDetailRoute() {
         <>
           {locationsQuery.isPending && <Spinner label={t.common.loading} />}
 
-          {/* Sin sucursales no se puede confirmar el destino: ni QR ni hoja, solo reintentar. */}
+          {/* Sin sucursales no se puede confirmar el destino: no se ofrece pedir el QR. */}
           {locationsQuery.isError && (
             <ErrorState
               title={t.campaigns.detail.destination.unknownTitle}
@@ -95,50 +89,26 @@ export default function CampaignDetailRoute() {
 
           {destination !== undefined && (
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
-              <QrPanel
-                business={business}
-                campaign={campaign}
-                destination={destination}
-                branch={branch}
-                canGenerate={canGenerate}
-                format={format}
-                qr={{
-                  data: qrQuery.data,
-                  isError: qrQuery.isError,
-                  error: qrQuery.error,
-                  retry: () => void qrQuery.refetch(),
-                }}
-              />
-
               <div className="grid gap-6">
-                {/* Solo si hay un QR para imprimir: en un estado bloqueado o para MEMBER es ruido. */}
-                {destination.ok && canGenerate && (
-                  <LocalUrlWarning targetUrl={qrQuery.data?.targetUrl ?? campaign.targetUrl} />
-                )}
+                <QrRequestCard
+                  qrRequest={campaign.qrRequest}
+                  destination={destination}
+                  canRequest={canRequest}
+                  request={{
+                    run: () => {
+                      requestQr.mutate(undefined, {
+                        onSuccess: () => {
+                          setJustRequested(true);
+                        },
+                      });
+                    },
+                    isPending: requestQr.isPending,
+                    isError: requestQr.isError,
+                    justRequested,
+                  }}
+                />
 
-                {destination.ok && qrQuery.data !== undefined && (
-                  <Card className="no-imprimir">
-                    <CardHeader>
-                      <CardTitle asChild>
-                        <h2>{t.campaigns.detail.studioTitle}</h2>
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <QrActions
-                        qr={qrQuery.data}
-                        businessName={business.name}
-                        businessSlug={business.slug}
-                        logoUrl={logoUrl(business)}
-                        branch={branch}
-                        campaignSlug={campaign.slug}
-                        format={format}
-                        onFormatChange={setFormat}
-                      />
-                    </CardContent>
-                  </Card>
-                )}
-
-                <Card className="no-imprimir">
+                <Card>
                   <CardContent className="grid gap-5">
                     <CampaignStatsRow campaign={campaign} showHint />
                     {scansQuery.data !== undefined && (
@@ -149,13 +119,9 @@ export default function CampaignDetailRoute() {
                     )}
                   </CardContent>
                 </Card>
-
-                <DestinationCard
-                  businessName={business.name}
-                  destination={destination}
-                  targetUrl={qrQuery.data?.targetUrl ?? campaign.targetUrl}
-                />
               </div>
+
+              <DestinationCard businessName={business.name} destination={destination} />
             </div>
           )}
         </>

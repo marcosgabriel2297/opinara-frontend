@@ -159,7 +159,12 @@ export const mockCampaigns: Campaign[] = [
     locationUrn: mockImportedLocation.urn,
     status: 'ACTIVE',
     stats: { scans: 200, googleClicks: 41 },
-    targetUrl: 'http://localhost:5173/r/cafe-de-la-esquina/mostrador',
+    qrRequest: {
+      urn: 'urn:qr-request:mostrador',
+      status: 'DELIVERED',
+      requestedAt: '2026-09-01T02:26:10.687Z',
+      statusChangedAt: '2026-09-03T15:00:00.000Z',
+    },
     createdAt: '2026-09-01T02:26:10.687Z',
   },
 ];

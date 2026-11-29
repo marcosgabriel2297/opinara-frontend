@@ -1,26 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { API_BASE_URL, session } from '@/lib/http';
-import { apiErrorBody, mockBusiness, mockCampaigns, mockImportedLocation, mockQrPngDataUrl } from '@/mocks/fixtures';
+import { apiErrorBody, mockBusiness, mockCampaigns, mockImportedLocation } from '@/mocks/fixtures';
 import { server } from '@/mocks/server';
 import { givenMock } from '@/mocks/state';
 import { renderApp, signIn } from '@/test/render';
-
-import * as printSheet from './print-sheet';
-
-// jsdom no tiene canvas: las descargas se simulan acá. Su geometría (margen, dpi, tamaño) la cubre
-// `print-sheet.test.ts`, y la imagen real se verifica en el navegador.
-vi.mock('./print-sheet', async (importOriginal) => {
-  const original = await importOriginal<typeof printSheet>();
-  return {
-    ...original,
-    renderQrPng: vi.fn(() => Promise.resolve(new Blob(['qr'], { type: 'image/png' }))),
-    renderSheetPng: vi.fn(() => Promise.resolve(new Blob(['hoja'], { type: 'image/png' }))),
-    downloadBlob: vi.fn(),
-  };
-});
 
 const LISTA = '/campaigns';
 const detalle = (campaignUrn: string) => `/campaigns/${encodeURIComponent(campaignUrn)}`;
@@ -118,7 +104,7 @@ describe('listado de campañas', () => {
 });
 
 describe('crear campaña', () => {
-  it('crea la campaña y va derecho al QR', async () => {
+  it('crea la campaña, va al detalle y el QR ya queda pedido', async () => {
     const { user, router } = renderApp([LISTA]);
 
     await user.click(await screen.findByRole('button', { name: 'Crear campaña' }));
@@ -128,31 +114,34 @@ describe('crear campaña', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/campaigns/urn%3Acampaign%3Amesas');
     });
+    expect(await screen.findByText(/Lo pediste el/)).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Pedido');
   });
 
-  it('muestra la vista previa del link mientras escribe', async () => {
+  it('no pide ni muestra el link del QR: lo arma Opinara', async () => {
     const { user } = renderApp([LISTA]);
 
     await user.click(await screen.findByRole('button', { name: 'Crear campaña' }));
     await user.type(screen.getByLabelText('Nombre de la campaña'), 'Mesas de afuera');
 
-    expect(await screen.findByText('/r/cafe-de-la-esquina/mesas-de-afuera')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Identificador en la URL')).not.toBeInTheDocument();
+    expect(screen.queryByText(/\/r\//)).not.toBeInTheDocument();
   });
 
-  it('si el identificador ya existe, lo marca en su campo, con el foco ahí y qué hacer', async () => {
+  it('si ya hay una campaña con ese nombre, lo marca en el nombre, con el foco ahí y qué hacer', async () => {
     const { user } = renderApp([LISTA]);
 
     await user.click(await screen.findByRole('button', { name: 'Crear campaña' }));
     await user.type(screen.getByLabelText('Nombre de la campaña'), 'Mostrador');
     await user.click(screen.getByRole('button', { name: 'Crear campaña' }));
 
-    const slug = screen.getByLabelText('Identificador en la URL');
+    const name = screen.getByLabelText('Nombre de la campaña');
     const error = await screen.findByText(
-      'Ya tenés una campaña con el identificador «mostrador». Escribí otro, por ejemplo «mostrador-2».',
+      'Ya tenés una campaña que se llama «Mostrador». Usá otro nombre, por ejemplo «Mostrador 2».',
     );
-    expect(slug).toHaveFocus();
-    expect(slug).toHaveAttribute('aria-invalid', 'true');
-    expect(slug.getAttribute('aria-describedby')).toContain(error.id);
+    expect(name).toHaveFocus();
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name.getAttribute('aria-describedby')).toContain(error.id);
   });
 
   it('dice en qué negocio se crea la campaña', async () => {
@@ -161,16 +150,6 @@ describe('crear campaña', () => {
     await user.click(await screen.findByRole('button', { name: 'Crear campaña' }));
 
     expect(screen.getByText(/Se crea en/)).toHaveTextContent('Se crea en Café de la Esquina.');
-  });
-
-  it('explica que el identificador queda impreso y no se puede cambiar', async () => {
-    const { user } = renderApp([LISTA]);
-
-    await user.click(await screen.findByRole('button', { name: 'Crear campaña' }));
-
-    expect(screen.getByText(/no se puede cambiar después/)).toBeInTheDocument();
-    // Sin placeholder que parezca un valor ya cargado.
-    expect(screen.getByLabelText('Identificador en la URL')).not.toHaveAttribute('placeholder');
   });
 });
 
@@ -238,142 +217,111 @@ describe('sucursales sin link de reseñas', () => {
   });
 });
 
-/** Cuenta los POST al endpoint del QR (y opcionalmente cambia la respuesta). */
-function countQrCalls(respond?: () => Response | Promise<Response>) {
+/**
+ * Cuenta los pedidos de QR. Sin `respond`, el pedido sigue al handler del mock, que actualiza el
+ * estado como el backend: la recarga posterior de la campaña ya trae el pedido nuevo.
+ */
+function countQrRequests(respond?: () => Response | Promise<Response>) {
   const counter = { calls: 0 };
   server.use(
-    http.post(`${API_BASE_URL}/businesses/:b/campaigns/:c/qr`, async () => {
+    http.post(`${API_BASE_URL}/businesses/:b/campaigns/:c/qr-request`, () => {
       counter.calls += 1;
-      if (respond !== undefined) return respond();
-      return HttpResponse.json({ targetUrl: mockCampaigns[0]!.targetUrl, pngDataUrl: mockQrPngDataUrl });
+      return respond?.();
     }),
   );
   return counter;
 }
 
-const QR_ALT = 'Código QR de la campaña Mostrador';
+const withQrRequest = (qrRequest: (typeof mockCampaigns)[number]['qrRequest']) =>
+  givenMock.campaigns([{ ...mockCampaigns[0]!, qrRequest }]);
 
-describe('QR', () => {
-  it('lo genera solo al abrir, una única vez aunque StrictMode monte dos veces', async () => {
-    const counter = countQrCalls();
+describe('QR impreso', () => {
+  it('nunca muestra el QR, su link ni el estudio de impresión', async () => {
     renderApp([detalle('urn:campaign:mostrador')]);
 
-    expect(await screen.findByAltText(QR_ALT)).toHaveAttribute('src', mockQrPngDataUrl);
+    await screen.findByRole('heading', { name: 'Tu QR impreso' });
+    expect(screen.queryByRole('img', { name: /Código QR/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/\/r\//)).not.toBeInTheDocument();
+    expect(screen.queryByText('Estudio de impresión')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Imprimir' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Descargar solo el QR' })).not.toBeInTheDocument();
+  });
+
+  it('entregado: lo dice con la fecha y ofrece otra impresión', async () => {
+    const counter = countQrRequests();
+    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
+
+    expect(await screen.findByText(/Te lo entregamos el/)).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Entregado');
+
+    await user.click(screen.getByRole('button', { name: 'Pedir otra impresión' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Listo, ya pedimos tu QR.');
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Pedido');
+    expect(screen.queryByRole('button', { name: 'Pedir otra impresión' })).not.toBeInTheDocument();
     expect(counter.calls).toBe(1);
   });
 
-  it('volver a la pantalla no lo pide de nuevo: es el mismo QR', async () => {
-    const counter = countQrCalls();
-    const { router } = renderApp([detalle('urn:campaign:mostrador')]);
+  it('una campaña sin pedido lo puede pedir', async () => {
+    const counter = countQrRequests();
+    withQrRequest(null);
+    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
 
-    await screen.findByAltText(QR_ALT);
-    await router.navigate('/campaigns');
-    await screen.findByRole('heading', { name: 'Campañas y QR' });
-    await router.navigate(detalle('urn:campaign:mostrador'));
+    expect(await screen.findByText('Todavía no pediste el QR de esta campaña.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pedir el QR' }));
 
-    expect(await screen.findByAltText(QR_ALT)).toBeInTheDocument();
+    expect(await screen.findByText(/Lo pediste el/)).toBeInTheDocument();
     expect(counter.calls).toBe(1);
   });
 
-  it('no ofrece "volver a generar": la URL del QR no cambia', async () => {
-    renderApp([detalle('urn:campaign:mostrador')]);
-
-    await screen.findByAltText(QR_ALT);
-    expect(screen.queryByRole('button', { name: /generar/i })).not.toBeInTheDocument();
-  });
-
-  it('mientras se prepara lo anuncia y reserva el lugar del QR', async () => {
-    countQrCalls(async () => {
-      await delay('infinite');
-      return HttpResponse.json({});
+  it.each([
+    ['PENDING', /Lo pediste el/, 'Pedido'],
+    ['IN_PROGRESS', /Lo estamos preparando desde el/, 'En preparación'],
+  ] as const)('con un pedido %s muestra el paso y no deja pedir otro', async (status, text, step) => {
+    const counter = countQrRequests();
+    withQrRequest({
+      urn: 'urn:qr-request:abierto',
+      status,
+      requestedAt: '2026-11-20T10:00:00.000Z',
+      statusChangedAt: '2026-11-21T10:00:00.000Z',
     });
     renderApp([detalle('urn:campaign:mostrador')]);
 
-    expect(await screen.findByText('Preparando el QR…')).toBeInTheDocument();
-    expect(screen.getByText('Preparando el QR…').closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.queryByRole('button', { name: 'Imprimir' })).not.toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(step);
+    expect(screen.queryByRole('button', { name: /Pedir/ })).not.toBeInTheDocument();
+    expect(counter.calls).toBe(0);
   });
 
-  it('si falla, lo dice con un solo pedido y deja reintentar a mano', async () => {
-    let fail = true;
-    const calls = countQrCalls(() =>
-      fail
-        ? HttpResponse.json(apiErrorBody(500, 'INTERNAL_SERVER_ERROR'), { status: 500 })
-        : HttpResponse.json({ targetUrl: mockCampaigns[0]!.targetUrl, pngDataUrl: mockQrPngDataUrl }),
-    );
+  it('si el pedido falla, lo dice y deja volver a intentar', async () => {
+    countQrRequests(() => HttpResponse.json(apiErrorBody(500, 'INTERNAL_SERVER_ERROR'), { status: 500 }));
     const { user } = renderApp([detalle('urn:campaign:mostrador')]);
 
-    expect(await screen.findByText('No pudimos preparar el QR')).toBeInTheDocument();
-    // Un solo POST: sin los reintentos automáticos de la política global.
-    expect(calls.calls).toBe(1);
+    await user.click(await screen.findByRole('button', { name: 'Pedir otra impresión' }));
 
-    fail = false;
-    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
-
-    expect(await screen.findByAltText(QR_ALT)).toBeInTheDocument();
-    expect(calls.calls).toBe(2);
+    expect(await screen.findByText('No pudimos pedir el QR. Probá de nuevo en un rato.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pedir otra impresión' })).toBeEnabled();
   });
 
-  it('se puede imprimir', async () => {
-    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
-
-    await user.click(await screen.findByRole('button', { name: 'Imprimir' }));
-
-    expect(print).toHaveBeenCalled();
-  });
-
-  it('descarga el QR solo (con margen y dpi propios) y la hoja A4, con nombres reconocibles', async () => {
-    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
-
-    await user.click(await screen.findByRole('button', { name: 'Descargar solo el QR' }));
-    expect(printSheet.renderQrPng).toHaveBeenCalledWith(mockQrPngDataUrl);
-    expect(printSheet.downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), 'qr-cafe-de-la-esquina-mostrador.png');
-
-    await user.click(screen.getByRole('button', { name: 'Descargar hoja A4' }));
-    expect(printSheet.downloadBlob).toHaveBeenLastCalledWith(
-      expect.any(Blob),
-      'qr-cafe-de-la-esquina-mostrador-hoja-a4.png',
-    );
-  });
-
-  it('si el navegador no puede armar la descarga, lo dice', async () => {
-    vi.mocked(printSheet.renderQrPng).mockRejectedValueOnce(new Error('sin canvas'));
-    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
-
-    await user.click(await screen.findByRole('button', { name: 'Descargar solo el QR' }));
-
-    expect(await screen.findByText(/No pudimos preparar la descarga en este navegador/)).toBeInTheDocument();
-  });
-
-  it('la hoja lleva el negocio, la sucursal sin repetir el negocio y la URL para quien no puede escanear', async () => {
+  it('a un MEMBER no le ofrece pedirlo y le dice quién puede', async () => {
+    const counter = countQrRequests();
+    givenMock.businesses([{ ...mockBusiness, role: 'MEMBER' }]);
     renderApp([detalle('urn:campaign:mostrador')]);
 
-    const image = await screen.findByAltText(QR_ALT);
-    const sheet = image.closest<HTMLElement>('.hoja-qr')!;
-    expect(within(sheet).getByText('Café de la Esquina')).toBeInTheDocument();
-    expect(within(sheet).getByText('Centro')).toBeInTheDocument();
-    expect(within(sheet).queryByText('Café de la Esquina — Centro')).not.toBeInTheDocument();
-    expect(within(sheet).getByText('localhost:5173/r/cafe-de-la-esquina/mostrador')).toBeInTheDocument();
-    expect(within(sheet).getByText('Dejanos tu reseña en Google')).toBeInTheDocument();
+    expect(await screen.findByText('El QR lo pide el dueño o un administrador del negocio.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pedir/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'A dónde lleva' })).toBeInTheDocument();
+    expect(counter.calls).toBe(0);
   });
 
-  it('la URL impresa se corta solo donde hace falta, no en cualquier letra', async () => {
-    renderApp([detalle('urn:campaign:mostrador')]);
-
-    const url = await screen.findByText('localhost:5173/r/cafe-de-la-esquina/mostrador');
-    expect(url).toHaveClass('[overflow-wrap:anywhere]');
-    expect(url).not.toHaveClass('break-all');
-  });
-
-  it('muestra a dónde lleva: negocio, sucursal con dirección y la página de Google', async () => {
+  it('muestra a dónde lleva: negocio, sucursal con dirección y la página de Google, sin el link del QR', async () => {
     renderApp([detalle('urn:campaign:mostrador')]);
 
     const heading = await screen.findByRole('heading', { name: 'A dónde lleva' });
     const card = heading.closest<HTMLElement>('[data-slot="card"]')!;
     expect(within(card).getByText('Café de la Esquina — Centro')).toBeInTheDocument();
     expect(within(card).getByText('Av. Corrientes 1234, CABA')).toBeInTheDocument();
-    expect(within(card).getByText('http://localhost:5173/r/cafe-de-la-esquina/mostrador')).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('/r/');
   });
 
   it('el link a Google va directo a la página de reseñas: no pasa por el QR ni suma escaneos', async () => {
@@ -386,42 +334,22 @@ describe('QR', () => {
     expect(google).toHaveAttribute('target', '_blank');
   });
 
-  it('avisa si la URL del QR apunta a esta computadora (un teléfono no la abre)', async () => {
-    renderApp([detalle('urn:campaign:mostrador')]);
-
-    expect(await screen.findByText('Este QR no va a abrir en un teléfono')).toBeInTheDocument();
-    expect(screen.getByText(/Apunta a localhost:5173/)).toBeInTheDocument();
-  });
-
-  it('con una URL pública no muestra ese aviso', async () => {
-    const targetUrl = 'https://app.opinara.com/r/cafe-de-la-esquina/mostrador';
-    givenMock.campaigns([{ ...mockCampaigns[0]!, targetUrl }]);
-    renderApp([detalle('urn:campaign:mostrador')]);
-
-    await screen.findByAltText(QR_ALT);
-    expect(screen.queryByText('Este QR no va a abrir en un teléfono')).not.toBeInTheDocument();
-  });
-
   it('aclara qué son los escaneos', async () => {
     renderApp([detalle('urn:campaign:mostrador')]);
 
     expect(await screen.findByText('Veces que se abrió el QR.')).toBeInTheDocument();
   });
 
-  it('no lo pide hasta poder confirmar la sucursal', async () => {
-    const counter = countQrCalls();
+  it('no ofrece pedirlo hasta poder confirmar la sucursal', async () => {
     server.use(http.get(`${API_BASE_URL}/businesses/:businessUrn/locations`, () => delay('infinite')));
     renderApp([detalle('urn:campaign:mostrador')]);
 
-    // La campaña ya está a la vista, pero sin sucursales no se sabe si el QR llevaría a Google.
     await screen.findByRole('heading', { name: 'Mostrador' });
     expect(screen.getByText('Cargando…')).toBeInTheDocument();
-    expect(screen.queryByAltText(QR_ALT)).not.toBeInTheDocument();
-    expect(counter.calls).toBe(0);
+    expect(screen.queryByRole('button', { name: /Pedir/ })).not.toBeInTheDocument();
   });
 
-  it('si las sucursales no cargan, no genera nada y deja reintentar', async () => {
-    const counter = countQrCalls();
+  it('si las sucursales no cargan, deja reintentar', async () => {
     server.use(
       http.get(`${API_BASE_URL}/businesses/:businessUrn/locations`, () =>
         HttpResponse.json(apiErrorBody(400, 'BAD_REQUEST'), { status: 400 }),
@@ -431,21 +359,20 @@ describe('QR', () => {
 
     expect(await screen.findByText('No pudimos comprobar a dónde lleva el QR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Imprimir' })).not.toBeInTheDocument();
-    expect(counter.calls).toBe(0);
+    expect(screen.queryByRole('button', { name: /Pedir/ })).not.toBeInTheDocument();
   });
 
-  it('a un MEMBER no se lo pide y le explica quién puede bajarlo', async () => {
-    const counter = countQrCalls();
-    givenMock.businesses([{ ...mockBusiness, role: 'MEMBER' }]);
+  it('con un backend anterior a los pedidos (sin qrRequest, con targetUrl) no se rompe', async () => {
+    const { qrRequest: _omitido, ...anterior } = mockCampaigns[0]!;
+    server.use(
+      http.get(`${API_BASE_URL}/businesses/:b/campaigns/:c`, () =>
+        HttpResponse.json({ ...anterior, targetUrl: 'http://localhost:5173/r/cafe-de-la-esquina/mostrador' }),
+      ),
+    );
     renderApp([detalle('urn:campaign:mostrador')]);
 
-    expect(await screen.findByText(/El QR lo descargan el dueño o un administrador del negocio/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Imprimir' })).not.toBeInTheDocument();
-    // El destino sí lo puede ver; el aviso de URL local no (no tiene un QR que imprimir).
-    expect(screen.getByRole('heading', { name: 'A dónde lleva' })).toBeInTheDocument();
-    expect(screen.queryByText('Este QR no va a abrir en un teléfono')).not.toBeInTheDocument();
-    expect(counter.calls).toBe(0);
+    expect(await screen.findByText('Todavía no pediste el QR de esta campaña.')).toBeInTheDocument();
+    expect(screen.queryByText(/\/r\//)).not.toBeInTheDocument();
   });
 
   it('muestra el mensaje propio si la campaña no existe', async () => {
@@ -455,14 +382,10 @@ describe('QR', () => {
   });
 });
 
-describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
+describe('QR que no llevaría a Google: no se puede pedir', () => {
   const expectBlocked = async (title: string | RegExp, counter: { calls: number }) => {
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.queryByAltText(QR_ALT)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Imprimir' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Descargar solo el QR' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Descargar hoja A4' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Este QR no va a abrir en un teléfono')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pedir/ })).not.toBeInTheDocument();
     expect(counter.calls).toBe(0);
   };
 
@@ -470,7 +393,7 @@ describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
     ['PAUSED', 'Esta campaña está pausada'],
     ['ARCHIVED', 'Esta campaña está archivada'],
   ] as const)('campaña %s', async (status, title) => {
-    const counter = countQrCalls();
+    const counter = countQrRequests();
     givenMock.campaigns([{ ...mockCampaigns[0]!, status }]);
     renderApp([detalle('urn:campaign:mostrador')]);
 
@@ -486,12 +409,11 @@ describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
       await screen.findByRole('heading', { name: 'Mostrador' });
       expect(await screen.findAllByText('Café de la Esquina — Centro')).not.toHaveLength(0);
       expect(screen.queryByText('Sucursal no encontrada')).not.toBeInTheDocument();
-      expect(screen.queryByAltText(QR_ALT)).not.toBeInTheDocument();
     },
   );
 
   it('sucursal desactivada', async () => {
-    const counter = countQrCalls();
+    const counter = countQrRequests();
     givenMock.locationInactive(mockImportedLocation.urn);
     renderApp([detalle('urn:campaign:mostrador')]);
 
@@ -500,7 +422,7 @@ describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
   });
 
   it('sucursal sin link de reseñas en Google', async () => {
-    const counter = countQrCalls();
+    const counter = countQrRequests();
     givenMock.locationWithoutReviewUrl(mockImportedLocation.urn);
     renderApp([detalle('urn:campaign:mostrador')]);
 
@@ -508,7 +430,7 @@ describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
   });
 
   it('sucursal que ya no existe', async () => {
-    const counter = countQrCalls();
+    const counter = countQrRequests();
     givenMock.campaigns([{ ...mockCampaigns[0]!, locationUrn: 'urn:location:borrada' }]);
     renderApp([detalle('urn:campaign:mostrador')]);
 
@@ -518,7 +440,7 @@ describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
   });
 
   it('sucursal con un link que no es una URL https válida', async () => {
-    const counter = countQrCalls();
+    const counter = countQrRequests();
     server.use(
       http.get(`${API_BASE_URL}/businesses/:businessUrn/locations`, () =>
         HttpResponse.json([
@@ -538,44 +460,10 @@ describe('QR que no llevaría a Google: no se genera ni se imprime', () => {
     await expectBlocked(/no tiene link de reseñas en Google/, counter);
   });
 
-  it('campaña activa y sucursal activa con link: se genera', async () => {
-    const counter = countQrCalls();
+  it('campaña activa y sucursal activa con link: se puede pedir', async () => {
     renderApp([detalle('urn:campaign:mostrador')]);
 
-    expect(await screen.findByAltText(QR_ALT)).toBeInTheDocument();
-    expect(counter.calls).toBe(1);
-  });
-});
-
-describe('estudio de impresión', () => {
-  it('por defecto es el cartel A4, con su descarga en PNG', async () => {
-    renderApp([detalle('urn:campaign:mostrador')]);
-
-    expect(await screen.findByRole('radio', { name: /Cartel A4/ })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Descargar hoja A4' })).toBeInTheDocument();
-  });
-
-  it('el señalador de mesa repite el QR en las dos caras, con un solo texto alternativo', async () => {
-    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
-
-    await user.click(await screen.findByRole('radio', { name: /Señalador de mesa/ }));
-
-    const sheet = (await screen.findByAltText(QR_ALT)).closest<HTMLElement>('.hoja-qr')!;
-    expect(sheet.querySelectorAll('img')).toHaveLength(2);
-    expect(within(sheet).getAllByAltText(QR_ALT)).toHaveLength(1);
-    // El PNG es del cartel: para los otros formatos no se ofrece.
-    expect(screen.queryByRole('button', { name: 'Descargar hoja A4' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Imprimir' })).toBeInTheDocument();
-  });
-
-  it('los stickers son seis por hoja', async () => {
-    const { user } = renderApp([detalle('urn:campaign:mostrador')]);
-
-    await user.click(await screen.findByRole('radio', { name: /Stickers/ }));
-
-    const sheet = (await screen.findByAltText(QR_ALT)).closest<HTMLElement>('.hoja-qr')!;
-    expect(sheet.querySelectorAll('img')).toHaveLength(6);
-    expect(within(sheet).getAllByAltText(QR_ALT)).toHaveLength(1);
+    expect(await screen.findByRole('button', { name: 'Pedir otra impresión' })).toBeInTheDocument();
   });
 });
 

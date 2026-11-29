@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 
 import { paths } from '@/app/paths';
@@ -14,7 +14,6 @@ import { type Location } from '@/features/locations/api/schemas';
 import { errorMessage, t } from '@/i18n';
 import { describedBy } from '@/lib/described-by';
 import { isApiError } from '@/lib/http';
-import { slugPreview } from '@/lib/slug';
 
 import { createCampaignSchema, type CreateCampaignValues } from '../api/validation';
 import { useCreateCampaign } from '../queries';
@@ -22,7 +21,6 @@ import { useCreateCampaign } from '../queries';
 interface CreateCampaignFormProps {
   businessUrn: string;
   businessName: string;
-  businessSlug: string;
   locations: Location[];
   onCancel: () => void;
 }
@@ -30,13 +28,7 @@ interface CreateCampaignFormProps {
 /** Una sucursal sin `googleReviewUrl` no puede usarse: el backend responde `LOCATION_NOT_REVIEWABLE`. */
 const isReviewable = (location: Location) => location.googleReviewUrl !== undefined;
 
-export function CreateCampaignForm({
-  businessUrn,
-  businessName,
-  businessSlug,
-  locations,
-  onCancel,
-}: CreateCampaignFormProps) {
+export function CreateCampaignForm({ businessUrn, businessName, locations, onCancel }: CreateCampaignFormProps) {
   const createMutation = useCreateCampaign(businessUrn);
   const navigate = useNavigate();
   const [submitError, setSubmitError] = useState<unknown>(null);
@@ -47,18 +39,13 @@ export function CreateCampaignForm({
   const {
     register,
     handleSubmit,
-    control,
     setError,
     setFocus,
     formState: { errors, isSubmitting },
   } = useForm<CreateCampaignValues>({
     resolver: zodResolver(createCampaignSchema),
-    defaultValues: { name: '', locationUrn: firstReviewable, slug: '' },
+    defaultValues: { name: '', locationUrn: firstReviewable },
   });
-
-  const name = useWatch({ control, name: 'name' });
-  const slug = useWatch({ control, name: 'slug' });
-  const preview = slug !== '' ? slug : slugPreview(name);
 
   if (reviewable.length === 0) {
     return (
@@ -74,26 +61,21 @@ export function CreateCampaignForm({
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null);
     try {
-      const campaign = await createMutation.mutateAsync({
-        name: values.name,
-        locationUrn: values.locationUrn,
-        ...(values.slug === '' ? {} : { slug: values.slug }),
-      });
+      // Sin identificador: lo arma el backend con el nombre. Va en el link del QR, que el comercio
+      // no ve (lo imprime Opinara), así que tampoco se pide ni se muestra acá.
+      const campaign = await createMutation.mutateAsync({ name: values.name, locationUrn: values.locationUrn });
 
-      // Derecho al QR: es lo que la persona vino a buscar.
+      // Al detalle: ahí se ve que el QR ya quedó pedido.
       await navigate(paths.campaign(campaign.urn), { viewTransition: true });
     } catch (error) {
-      // Los problemas del identificador van en su campo, con el foco ahí: un cartel arriba que dice
-      // "ya existe" sin señalar qué cambiar deja a la persona adivinando.
-      if (isApiError(error) && error.is('CAMPAIGN_SLUG_ALREADY_EXISTS')) {
-        const taken = values.slug === '' ? slugPreview(values.name) : values.slug;
-        setError('slug', { type: 'server', message: t.campaigns.validation.slugTaken.replaceAll('{slug}', taken) });
-        setFocus('slug');
-        return;
-      }
-      if (isApiError(error) && error.is('SLUG_NOT_DERIVABLE')) {
-        setError('slug', { type: 'server', message: errorMessage(error) });
-        setFocus('slug');
+      // El identificador sale del nombre: si choca o no se puede armar, se corrige el nombre. El
+      // error va en ese campo, con el foco ahí, y no en un cartel arriba.
+      if (isApiError(error) && (error.is('CAMPAIGN_SLUG_ALREADY_EXISTS') || error.is('SLUG_NOT_DERIVABLE'))) {
+        const message = error.is('CAMPAIGN_SLUG_ALREADY_EXISTS')
+          ? t.campaigns.validation.nameTaken.replaceAll('{name}', values.name.trim())
+          : t.campaigns.validation.nameNotUsable;
+        setError('name', { type: 'server', message });
+        setFocus('name');
         return;
       }
       setSubmitError(error);
@@ -164,27 +146,6 @@ export function CreateCampaignForm({
 
           {locations.length > reviewable.length && (
             <p className="text-muted-foreground text-xs">{t.campaigns.notReviewableHint}</p>
-          )}
-
-          <Field
-            id="campaign-slug"
-            label={t.campaigns.fields.slug}
-            hint={t.campaigns.fields.slugHint}
-            error={errors.slug?.message}
-          >
-            <Input
-              id="campaign-slug"
-              aria-invalid={errors.slug !== undefined}
-              aria-describedby={describedBy('campaign-slug', { error: errors.slug?.message, hint: true })}
-              {...register('slug')}
-            />
-          </Field>
-
-          {preview !== '' && (
-            <p className="text-muted-foreground text-xs">
-              {t.businesses.urlPreview}{' '}
-              <code className="text-foreground font-mono">{paths.publicCampaign(businessSlug, preview)}</code>
-            </p>
           )}
 
           <div className="mt-2 flex items-center gap-3 border-t pt-4">

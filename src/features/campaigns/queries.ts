@@ -28,27 +28,16 @@ export function useCreateCampaign(businessUrn: string) {
   });
 }
 
-/**
- * El QR de la campaña, pedido al abrir el detalle.
- *
- * Es un POST, pero idempotente: la URL que codifica depende solo de los slugs del negocio y de la
- * campaña, y el backend actualiza el mismo registro (`createOrUpdate`). Por eso se puede tratar como
- * una lectura y cachear: una sola llamada por campaña y por sesión (`staleTime`/`gcTime` infinitos),
- * y StrictMode no la duplica porque dos montajes comparten la misma query.
- *
- * `enabled` lo decide la pantalla: solo OWNER/ADMIN (el backend lo exige) y solo si la campaña
- * tiene un destino válido. Un QR que llevaría a "no disponible" no se genera.
- */
-export function useCampaignQr(businessUrn: string, campaignUrn: string, enabled: boolean) {
-  return useQuery({
-    queryKey: queryKeys.campaignQr(businessUrn, campaignUrn),
-    queryFn: () => campaignsApi.generateQr(businessUrn, campaignUrn),
-    enabled,
-    staleTime: Infinity,
-    gcTime: Infinity,
-    // Sin reintentos automáticos (la política global reintenta los 5xx): si falla, un solo POST y
-    // la pantalla ofrece "Reintentar".
-    retry: false,
+/** Pide el QR impreso. Deja el detalle actualizado con el pedido y refresca el listado. */
+export function useRequestQr(businessUrn: string, campaignUrn: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => campaignsApi.requestQr(businessUrn, campaignUrn),
+    onSuccess: (campaign) => {
+      queryClient.setQueryData(queryKeys.campaign(businessUrn, campaignUrn), campaign);
+      return queryClient.invalidateQueries({ queryKey: queryKeys.campaigns(businessUrn) });
+    },
   });
 }
 

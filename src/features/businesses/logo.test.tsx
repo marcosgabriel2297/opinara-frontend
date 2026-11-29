@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { browser } from '@/lib/browser';
 import { API_BASE_URL, session } from '@/lib/http';
-import { mockBusiness } from '@/mocks/fixtures';
+import { mockBusiness, mockLoyaltyProgram } from '@/mocks/fixtures';
 import { givenMock, mockState } from '@/mocks/state';
 import { renderApp, signIn } from '@/test/render';
 
@@ -122,11 +122,12 @@ describe('logo en el resto de la app', () => {
     );
   });
 
-  it('la hoja del QR lo lleva arriba del nombre', async () => {
+  // Las campañas ya no muestran su QR (lo imprime Opinara): la hoja que queda es la de Sellos.
+  it('la hoja del QR de la tarjeta de sellos lo lleva arriba del nombre', async () => {
     givenMock.logo();
-    const { container } = renderApp(['/campaigns/urn:campaign:mostrador']);
+    const { container } = renderApp([`/loyalty/programs/${encodeURIComponent(mockLoyaltyProgram.urn)}`]);
 
-    await screen.findByRole('img', { name: /Código QR de la campaña/ });
+    await screen.findByRole('img', { name: /Código QR para sacar la tarjeta de sellos/ });
     const sheet = container.querySelector('.hoja-qr');
     expect(sheet?.querySelector(`img[src^="${LOGO_URL}"]`)).not.toBeNull();
   });

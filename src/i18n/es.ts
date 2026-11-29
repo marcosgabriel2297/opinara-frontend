@@ -478,19 +478,13 @@ export const t = {
       name: 'Nombre de la campaña',
       nameHint: 'Dónde va a estar el QR. Por ejemplo: Mostrador, Mesas, Delivery.',
       location: 'Sucursal',
-      slug: 'Identificador en la URL',
-      slugHint:
-        'Va impreso en el link del QR y no se puede cambiar después. Si lo dejás vacío, lo armamos con el nombre.',
-      slugWillUse: 'Se va a usar:',
     },
     validation: {
       nameTooShort: 'Poné un nombre para la campaña.',
       nameTooLong: 'El nombre es demasiado largo.',
       locationRequired: 'Elegí una sucursal.',
-      slugTooShort: 'El identificador necesita al menos 2 caracteres.',
-      slugTooLong: 'El identificador es demasiado largo.',
-      slugInvalid: 'Solo minúsculas, números y guiones. Por ejemplo: mostrador.',
-      slugTaken: 'Ya tenés una campaña con el identificador «{slug}». Escribí otro, por ejemplo «{slug}-2».',
+      nameTaken: 'Ya tenés una campaña que se llama «{name}». Usá otro nombre, por ejemplo «{name} 2».',
+      nameNotUsable: 'Usá un nombre con letras o números. Por ejemplo: Mostrador.',
     },
     notReviewable: 'sin link de reseñas en Google',
     notReviewableHint:
@@ -507,7 +501,7 @@ export const t = {
     locationMissing: 'Sucursal no encontrada',
     empty: {
       title: 'Todavía no tenés campañas',
-      body: 'Creá una para generar el QR que ponés en el mostrador.',
+      body: 'Creá una y te preparamos el QR impreso para el mostrador.',
       memberBody: 'Cuando el dueño o un administrador cree una, va a aparecer acá.',
       noLocations: 'Primero sumá una sucursal',
       noLocationsBody:
@@ -519,7 +513,28 @@ export const t = {
       back: 'Volver a las campañas',
       actionsTitle: 'Imprimir o descargar',
       qrTitle: 'El QR de esta campaña',
-      preparing: 'Preparando el QR…',
+      /**
+       * El comercio no ve el QR: lo pide y Opinara lo prepara, lo imprime y se lo entrega. Los estados
+       * son los del backend (`PENDING`, `IN_PROGRESS`, `DELIVERED`).
+       */
+      qrRequest: {
+        title: 'Tu QR impreso',
+        intro: 'Lo preparamos e imprimimos nosotros, listo para poner en el local.',
+        none: 'Todavía no pediste el QR de esta campaña.',
+        request: 'Pedir el QR',
+        requesting: 'Pidiendo…',
+        reprint: 'Pedir otra impresión',
+        requested: 'Listo, ya pedimos tu QR. Te avisamos cuando esté.',
+        error: 'No pudimos pedir el QR. Probá de nuevo en un rato.',
+        ownerOnly: 'El QR lo pide el dueño o un administrador del negocio.',
+        steps: { PENDING: 'Pedido', IN_PROGRESS: 'En preparación', DELIVERED: 'Entregado' },
+        current: 'Paso actual',
+        status: {
+          PENDING: 'Lo pediste el {date}. En breve empezamos a prepararlo.',
+          IN_PROGRESS: 'Lo estamos preparando desde el {date}.',
+          DELIVERED: 'Te lo entregamos el {date}. Si necesitás más copias, pedí otra impresión.',
+        },
+      },
       qrError: 'No pudimos preparar el QR',
       print: 'Imprimir',
       studioTitle: 'Estudio de impresión',
@@ -533,8 +548,6 @@ export const t = {
       download: 'Descargar solo el QR',
       downloadSheet: 'Descargar hoja A4',
       downloadError: 'No pudimos preparar la descarga en este navegador. Usá "Imprimir" y elegí "Guardar como PDF".',
-      ownerOnly:
-        'El QR lo descargan el dueño o un administrador del negocio. Pediles que te lo pasen o que lo impriman ellos.',
       printHeadline: 'Dejanos tu reseña en Google',
       printSubhead: 'Escaneá el código con la cámara del teléfono',
       printFallback: '¿No podés escanear? Entrá a',
@@ -545,18 +558,14 @@ export const t = {
         google: 'Reseñas en Google',
         googleLink: 'Ver la página de reseñas',
         googleHint: 'Es la página que abre el QR. Abrirla desde acá no suma escaneos.',
-        qrUrl: 'El QR abre',
-        qrUrlHint: 'Pasa por Opinara para contar el escaneo y sigue directo a Google.',
-        localTitle: 'Este QR no va a abrir en un teléfono',
-        localBody:
-          'Apunta a {host}, una dirección que solo existe en la computadora donde corre la app. Avisale a quien administra Opinara antes de imprimirlo.',
+        qrHint: 'Quien escanee el QR pasa por Opinara, que cuenta el escaneo, y sigue directo a Google.',
         unknownTitle: 'No pudimos comprobar a dónde lleva el QR',
       },
-      /** Por qué no se genera el QR: quien lo escanee terminaría en "no disponible". */
+      /** Por qué no se puede pedir el QR: quien lo escanee terminaría en "no disponible". */
       blocked: {
         'campaign-paused': {
           title: 'Esta campaña está pausada',
-          body: 'Quien escanee su QR va a ver "Este código ya no está disponible". Por eso no lo generamos ni dejamos imprimirlo.',
+          body: 'Quien escanee su QR va a ver "Este código ya no está disponible". Por eso no se puede pedir el QR impreso.',
         },
         'campaign-archived': {
           title: 'Esta campaña está archivada',
@@ -568,11 +577,11 @@ export const t = {
         },
         'location-inactive': {
           title: 'La sucursal {location} está desactivada',
-          body: 'Mientras esté desactivada, el QR no lleva a Google. Por eso no lo generamos ni dejamos imprimirlo.',
+          body: 'Mientras esté desactivada, el QR no lleva a Google. Por eso no se puede pedir el QR impreso.',
         },
         'location-no-review-link': {
           title: '{location} no tiene link de reseñas en Google',
-          body: 'Google lo habilita cuando la sucursal está verificada. Hasta entonces el QR llevaría a una página de "no disponible", así que no lo generamos.',
+          body: 'Google lo habilita cuando la sucursal está verificada. Hasta entonces el QR llevaría a una página de "no disponible", así que no se puede pedir.',
         },
         action: 'Revisar sucursales',
       },
