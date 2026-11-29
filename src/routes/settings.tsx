@@ -37,15 +37,8 @@ export default function SettingsRoute() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {/* `/r/{slug}` solo no es una página (el backend no tiene ruta para el negocio): es el
-                comienzo de la dirección de cada QR. Se muestra como tal, con su etiqueta. */}
+            {/* Sin la dirección de los QR (`/r/{slug}/…`): el QR lo imprime Opinara. */}
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
-              <div className="grid gap-0.5">
-                <dt className="text-muted-foreground">{t.businesses.qrAddress}</dt>
-                <dd className="font-mono break-all">
-                  {paths.publicBusiness(business.slug)}/<span className="text-muted-foreground">campaña</span>
-                </dd>
-              </div>
               <div className="grid gap-0.5">
                 <dt className="text-muted-foreground">{t.businesses.fields.timezone}</dt>
                 <dd>{business.timezone.replace(/_/g, ' ')}</dd>

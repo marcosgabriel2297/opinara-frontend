@@ -99,7 +99,8 @@ export const t = {
       name: 'Nombre del negocio',
       nameHint: 'Como lo conocen tus clientes.',
       slug: 'Identificador en la URL',
-      slugHint: 'Se usa en el link del QR. Si lo dejás vacío, lo armamos con el nombre.',
+      slugHint:
+        'Identifica a tu negocio en los links públicos, como el de la tarjeta de sellos. Si lo dejás vacío, lo armamos con el nombre.',
       timezone: 'Zona horaria',
     },
     validation: {
@@ -109,8 +110,6 @@ export const t = {
       slugTooLong: 'El identificador es demasiado largo.',
       slugInvalid: 'Solo minúsculas, números y guiones. Por ejemplo: cafe-de-la-esquina.',
     },
-    urlPreview: 'El QR va a apuntar a',
-    qrAddress: 'Dirección de tus QR',
     switcher: { label: 'Negocio', change: 'Cambiar de negocio' },
     roles: { OWNER: 'Dueño', ADMIN: 'Administrador', MEMBER: 'Miembro' },
     logo: {

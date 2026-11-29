@@ -65,8 +65,6 @@ export function CreateBusinessForm() {
 
   // `useWatch` en vez de `watch()`: devuelve un valor, no una función nueva en cada render.
   const name = useWatch({ control, name: 'name' });
-  const slug = useWatch({ control, name: 'slug' });
-  const preview = slug !== '' ? slug : slugPreview(name);
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null);
@@ -136,15 +134,6 @@ export function CreateBusinessForm() {
               {...register('slug')}
             />
           </Field>
-
-          {preview !== '' && (
-            <p className="text-muted-foreground text-xs">
-              {t.businesses.urlPreview}{' '}
-              <code className="text-foreground font-mono">
-                {paths.publicBusiness(preview)}/<span className="opacity-60">campaña</span>
-              </code>
-            </p>
-          )}
 
           <Field id="timezone" label={t.businesses.fields.timezone} error={errors.timezone?.message}>
             <NativeSelect id="timezone" className="w-full" {...register('timezone')}>
