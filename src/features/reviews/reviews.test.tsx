@@ -387,6 +387,25 @@ describe('responder', () => {
       expect(await screen.findByText(/No pudimos sugerir una respuesta/)).toBeInTheDocument();
       expect(screen.getByLabelText('Texto de la respuesta')).toHaveValue('');
     });
+
+    it('si se usaron todas las de hoy (límite diario de la IA), lo dice claro y deja escribir', async () => {
+      givenMock.replySuggestions('dailyLimit');
+      const { user } = renderApp([detalle('urn:review:aaaa1111')]);
+
+      await user.click(await screen.findByRole('button', { name: 'Usar respuesta sugerida' }));
+
+      expect(await screen.findByText(/Por hoy se usaron todas las respuestas sugeridas/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Texto de la respuesta')).toHaveValue('');
+    });
+
+    it('si es el límite por minuto, pide probar en un minuto', async () => {
+      givenMock.replySuggestions('busy');
+      const { user } = renderApp([detalle('urn:review:aaaa1111')]);
+
+      await user.click(await screen.findByRole('button', { name: 'Usar respuesta sugerida' }));
+
+      expect(await screen.findByText(/Probá de nuevo en un minuto/)).toBeInTheDocument();
+    });
   });
 
   describe('borrar con "Deshacer" en vez de confirmación', () => {
