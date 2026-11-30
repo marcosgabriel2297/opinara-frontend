@@ -38,7 +38,8 @@ interface MockState {
   /** Qué devuelve el próximo `POST /google/sync`. */
   syncOutcome: 'ok' | 'partial' | 'allFailed' | 'truncated';
   /** Respuestas sugeridas: disponibles, sin credenciales en el servidor, o fallando. */
-  replySuggestions: 'ok' | 'unavailable' | 'failed';
+  /** `busy` y `dailyLimit`: el proveedor de IA llegó a su límite por minuto o por día. */
+  replySuggestions: 'ok' | 'unavailable' | 'failed' | 'busy' | 'dailyLimit';
   /** Escaneos de las últimas semanas (de la más vieja a la actual), para los gráficos. */
   scanWeeks: number[];
   /** Logos subidos, por slug del negocio. */

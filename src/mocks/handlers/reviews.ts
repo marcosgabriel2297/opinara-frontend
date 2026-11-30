@@ -80,6 +80,12 @@ export const reviewHandlers = [
     if (mockState.replySuggestions === 'failed') {
       return HttpResponse.json(apiErrorBody(503, 'REPLY_SUGGESTION_FAILED'), { status: 503 });
     }
+    if (mockState.replySuggestions === 'busy') {
+      return HttpResponse.json(apiErrorBody(503, 'REPLY_SUGGESTIONS_BUSY'), { status: 503 });
+    }
+    if (mockState.replySuggestions === 'dailyLimit') {
+      return HttpResponse.json(apiErrorBody(503, 'REPLY_SUGGESTIONS_DAILY_LIMIT'), { status: 503 });
+    }
     const review = find(String(params.reviewUrn));
     if (review === undefined) {
       return HttpResponse.json(apiErrorBody(404, 'REVIEW_NOT_FOUND'), { status: 404 });

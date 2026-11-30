@@ -73,6 +73,10 @@ export const errorMessages: Record<string, string> = {
   REVIEW_REPLY_NOT_FOUND: 'Esa reseña no tiene respuesta.',
   REPLY_SUGGESTIONS_UNAVAILABLE: 'Las respuestas sugeridas no están disponibles. Escribila a mano.',
   REPLY_SUGGESTION_FAILED: 'No pudimos sugerir una respuesta ahora. Escribila a mano o probá de nuevo.',
+  REPLY_SUGGESTIONS_BUSY:
+    'Hay muchos pedidos de respuestas sugeridas en este momento. Probá de nuevo en un minuto o escribila a mano.',
+  REPLY_SUGGESTIONS_DAILY_LIMIT:
+    'Por hoy se usaron todas las respuestas sugeridas disponibles. Vuelven a estar disponibles en unas horas; mientras tanto, escribila a mano.',
 
   // Campañas
   CAMPAIGN_NOT_FOUND: 'No encontramos la campaña.',
