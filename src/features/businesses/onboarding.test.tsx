@@ -35,13 +35,14 @@ describe('onboarding', () => {
     expect(localStorage.getItem('opinara.business')).toBe('urn:business:panaderia-la-esquina');
   });
 
-  it('muestra la vista previa del link del QR mientras escribe', async () => {
+  it('propone el identificador con el nombre, sin mostrar la dirección de los QR', async () => {
     givenMock.noBusinesses();
     const { user } = renderApp(['/onboarding']);
 
     await user.type(await screen.findByLabelText('Nombre del negocio'), 'Café de la Esquina');
 
-    expect(await screen.findByText(/\/r\/cafe-de-la-esquina\//)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Identificador/)).toHaveAttribute('placeholder', 'cafe-de-la-esquina');
+    expect(screen.queryByText(/\/r\//)).not.toBeInTheDocument();
   });
 
   it('avisa cuando el identificador ya está en uso', async () => {

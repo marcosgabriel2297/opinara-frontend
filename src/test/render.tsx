@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router';
 
 import { Providers } from '@/app/providers';
+import { watchBillingBlocked } from '@/lib/query-client';
 import { session } from '@/lib/http';
 import { mockSession } from '@/mocks/fixtures';
 import { routes } from '@/app/router';
@@ -19,6 +20,7 @@ export function signIn(): void {
 export function renderApp(initialEntries: InitialEntry[] = ['/']) {
   const router = createMemoryRouter(routes, { initialEntries });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  watchBillingBlocked(queryClient);
 
   // Con StrictMode, igual que en la app: así los tests ven los efectos ejecutados dos veces.
   const utils = render(

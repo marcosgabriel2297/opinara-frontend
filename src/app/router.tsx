@@ -238,6 +238,12 @@ export const routes: RouteObject[] = [
                     lazy: async () => ({ Component: (await import('@/routes/settings')).default }),
                   },
                   {
+                    path: routePatterns.billing,
+                    lazy: async () => ({
+                      Component: (await import('@/features/billing/routes/billing-route')).default,
+                    }),
+                  },
+                  {
                     path: routePatterns.newLocation,
                     lazy: async () => ({
                       Component: (await import('@/features/locations/routes/new-location-route')).default,

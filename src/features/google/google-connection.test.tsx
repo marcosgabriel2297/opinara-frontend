@@ -517,16 +517,13 @@ describe('tarjeta de Google en Configuración', () => {
 });
 
 describe('datos del negocio en Configuración', () => {
-  it('etiqueta la zona horaria y presenta /r/{slug} como el comienzo de la dirección de los QR', async () => {
+  it('etiqueta la zona horaria y no muestra la dirección de los QR (los imprime Opinara)', async () => {
     renderApp(['/settings']);
 
     const term = await screen.findByText('Zona horaria');
     expect(term.tagName).toBe('DT');
     expect(screen.getByText('America/Argentina/Buenos Aires')).toBeInTheDocument();
-    const address = screen.getByText('Dirección de tus QR').nextElementSibling;
-    expect(address).toHaveTextContent('/r/cafe-de-la-esquina/campaña');
-    // No es un link: `/r/{slug}` solo no abre ninguna página.
-    expect(screen.queryByRole('link', { name: /\/r\// })).not.toBeInTheDocument();
+    expect(screen.queryByText(/\/r\//)).not.toBeInTheDocument();
   });
 });
 

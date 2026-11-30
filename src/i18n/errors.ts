@@ -33,6 +33,7 @@ export const errorMessages: Record<string, string> = {
   BUSINESS_SLUG_ALREADY_EXISTS: 'Ese identificador ya está en uso.',
   BUSINESS_FORBIDDEN: 'No tenés acceso a este negocio.',
   BUSINESS_SUSPENDED: 'El negocio está suspendido.',
+  BUSINESS_BILLING_BLOCKED: 'Tu cuenta está pausada por falta de pago. Comunicate con administración.',
   LOGO_INVALID_IMAGE: 'Esa imagen no se pudo usar. Probá con un PNG, JPG, WebP o SVG.',
   LOGO_TOO_LARGE: 'La imagen es demasiado pesada. Probá con una más chica.',
   LOGO_NOT_FOUND: 'El negocio no tiene logo.',

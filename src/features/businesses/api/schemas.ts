@@ -32,6 +32,8 @@ export const businessSchema = z
     /** Un backend anterior a los planes no lo manda: es el de entrada, el de reseñas. */
     plan: z.string().default('REVIEWS'),
     features: z.array(z.string()).default([]),
+    /** Bloqueado por falta de pago: en lugar del dashboard, "comunicate con administración". */
+    billingBlocked: z.boolean().default(false),
   })
   .transform(({ features, ...business }) => {
     const known = features.filter(

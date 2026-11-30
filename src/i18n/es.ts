@@ -99,7 +99,8 @@ export const t = {
       name: 'Nombre del negocio',
       nameHint: 'Como lo conocen tus clientes.',
       slug: 'Identificador en la URL',
-      slugHint: 'Se usa en el link del QR. Si lo dejás vacío, lo armamos con el nombre.',
+      slugHint:
+        'Identifica a tu negocio en los links públicos, como el de la tarjeta de sellos. Si lo dejás vacío, lo armamos con el nombre.',
       timezone: 'Zona horaria',
     },
     validation: {
@@ -109,8 +110,6 @@ export const t = {
       slugTooLong: 'El identificador es demasiado largo.',
       slugInvalid: 'Solo minúsculas, números y guiones. Por ejemplo: cafe-de-la-esquina.',
     },
-    urlPreview: 'El QR va a apuntar a',
-    qrAddress: 'Dirección de tus QR',
     switcher: { label: 'Negocio', change: 'Cambiar de negocio' },
     roles: { OWNER: 'Dueño', ADMIN: 'Administrador', MEMBER: 'Miembro' },
     logo: {
@@ -881,6 +880,36 @@ export const t = {
   demo: {
     banner: 'Estás viendo una demo con datos de ejemplo. Nada se publica en Google.',
     exit: 'Salir de la demo',
+  },
+
+  /** Pagos a Opinara. No hay cobro automático: los carga el equipo de Opinara. */
+  billing: {
+    title: 'Pagos',
+    description: 'Lo que pagaste a Opinara y hasta cuándo está cubierto.',
+    badge: { upToDate: 'Al día', overdue: 'Vencido', none: 'Sin pagos', blocked: 'Bloqueado' },
+    summary: {
+      upToDate: 'Estás al día: tu plan está pago hasta el {date}.',
+      overdue: 'Tu último pago cubrió hasta el {date}. Para seguir usando Opinara, regularizá el pago.',
+      none: 'Todavía no hay pagos registrados.',
+      blocked: 'Tu último pago cubrió hasta el {date}.',
+      blockedNoPayments: 'No hay pagos registrados.',
+    },
+    table: {
+      caption: 'Historial de pagos',
+      paidAt: 'Fecha de pago',
+      amount: 'Monto',
+      paidUntil: 'Cubre hasta',
+      note: 'Detalle',
+      empty: 'Cuando registremos un pago, va a aparecer acá.',
+    },
+    contact: 'Si ves algo que no coincide con lo que pagaste, escribinos a {email}.',
+    settingsAction: 'Ver pagos',
+    blocked: {
+      title: 'Tu cuenta está pausada por falta de pago',
+      contact: 'Para volver a usar Opinara, comunicate con administración: {email}.',
+      customers: 'Tus QR y la tarjeta de sellos siguen funcionando para tus clientes.',
+      switchTo: 'Ir a {business}',
+    },
   },
 
   nav: {
