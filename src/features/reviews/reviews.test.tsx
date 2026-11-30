@@ -144,6 +144,50 @@ describe('filtros', () => {
   });
 });
 
+describe('se actualiza sola', () => {
+  /** Cuenta los pedidos del listado de la sucursal (los de 20, no el contador). */
+  function countListRequests() {
+    const counter = { calls: 0 };
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/reviews') && url.searchParams.get('limit') !== '1') counter.calls += 1;
+    });
+    return counter;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    givenMock.reviewsCheckEvery(5);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    server.events.removeAllListeners();
+  });
+
+  it('una reseña nueva aparece sin recargar', async () => {
+    renderApp([LISTA]);
+    expect(await screen.findByText('Excelente atención y el café es el mejor del barrio.')).toBeInTheDocument();
+
+    const nueva = { ...mockReviews[0]!, urn: 'urn:review:nueva', comment: 'Recién llegada: muy buena atención.' };
+    givenMock.reviews([nueva, ...mockReviews]);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+
+    expect(await screen.findByText('Recién llegada: muy buena atención.')).toBeInTheDocument();
+  });
+
+  it('si no cambió nada, no vuelve a pedir el listado', async () => {
+    const counter = countListRequests();
+    renderApp([LISTA]);
+    expect(await screen.findByText('Excelente atención y el café es el mejor del barrio.')).toBeInTheDocument();
+    const before = counter.calls;
+
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+
+    expect(counter.calls).toBe(before);
+  });
+});
+
 describe('sin responder', () => {
   /** Cuenta los pedidos del contador (los que piden una sola reseña sin responder). */
   function countCounterRequests() {

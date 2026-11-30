@@ -3,11 +3,13 @@ import { api } from '@/lib/http';
 import {
   paginatedReviewsSchema,
   replySuggestionSchema,
+  reviewsChangesSchema,
   reviewSchema,
   reviewsSummarySchema,
   syncReportSchema,
   type PaginatedReviews,
   type Review,
+  type ReviewsChanges,
   type ReviewsSummary,
   type SyncReport,
 } from './schemas';
@@ -99,4 +101,11 @@ export function deleteReply(businessUrn: string, locationUrn: string, reviewUrn:
 /** Sincroniza todas las sucursales del negocio. Requiere OWNER o ADMIN. */
 export function syncBusiness(businessUrn: string): Promise<SyncReport> {
   return api.post(`/businesses/${encodeURIComponent(businessUrn)}/google/sync`, { schema: syncReportSchema });
+}
+
+/** Si cambió alguna reseña del negocio y cuándo volver a preguntar. No trae reseñas. */
+export function getReviewsChanges(businessUrn: string): Promise<ReviewsChanges> {
+  return api.get(`/businesses/${encodeURIComponent(businessUrn)}/reviews/changes`, {
+    schema: reviewsChangesSchema,
+  });
 }

@@ -31,6 +31,8 @@ export const queryKeys = {
   businessReviews: (businessUrn: string, filters: Record<string, unknown>) =>
     ['businesses', businessUrn, 'locations', '*', 'reviews', filters] as const,
   reviewsSummary: (businessUrn: string) => ['businesses', businessUrn, 'locations', '*', 'summary'] as const,
+  /** Fuera de `locations` a propósito: invalidar las reseñas no tiene que volver a preguntarla. */
+  reviewsChanges: (businessUrn: string) => ['businesses', businessUrn, 'reviews-changes'] as const,
 
   /** `campaignUrn` `null`: todas las campañas del negocio. */
   scans: (businessUrn: string, campaignUrn: string | null, weeks: number) =>

@@ -85,4 +85,14 @@ export const reviewsSummarySchema = z.object({
 
 export type ReviewsSummary = z.infer<typeof reviewsSummarySchema>;
 
+/** `GET …/reviews/changes`: la consulta liviana que la app repite sola. */
+export const reviewsChangesSchema = z.object({
+  /** Cuándo cambió por última vez una reseña del negocio; `null` si no tiene ninguna. */
+  lastChangeAt: z.string().nullable(),
+  /** En cuántos segundos volver a preguntar: lo decide el servidor (de madrugada, cada 4 horas). */
+  nextCheckInSeconds: z.number().int().positive(),
+});
+
+export type ReviewsChanges = z.infer<typeof reviewsChangesSchema>;
+
 export const replySuggestionSchema = z.object({ comment: z.string() });

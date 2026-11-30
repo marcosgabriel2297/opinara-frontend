@@ -44,6 +44,10 @@ export const reviewHandlers = [
     });
   }),
 
+  http.get(`${API_BASE_URL}/businesses/:businessUrn/reviews/changes`, () =>
+    HttpResponse.json(mockState.reviewsChanges),
+  ),
+
   http.get(`${API_BASE_URL}/businesses/:businessUrn/reviews/summary`, () => {
     const now = Date.now();
     const reviews = mockState.reviews;
