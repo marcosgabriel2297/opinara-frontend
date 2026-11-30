@@ -9,7 +9,7 @@ import { hasFeature } from '@/features/businesses/api/schemas';
 import { BusinessSwitcher } from '@/features/businesses/components/business-switcher';
 import { useCurrentBusiness } from '@/features/businesses/use-business';
 import { ConnectionBanner } from '@/features/google/components/connection-banner';
-import { useReviewsSummary } from '@/features/reviews/queries';
+import { useLiveReviews, useReviewsSummary } from '@/features/reviews/queries';
 import { plural, t } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -39,6 +39,8 @@ export function DashboardLayout() {
   const withReviews = hasFeature(business, 'REVIEWS');
   // Sin reseñas en el plan no se pide el contador: el backend respondería 403 en cada pantalla.
   const summaryQuery = useReviewsSummary(business.urn, withReviews);
+  // Las reseñas en pantalla se actualizan solas cuando entra una nueva.
+  useLiveReviews(business.urn, withReviews);
   const items = navItems.filter((item) => withReviews || item.reviewsOnly !== true);
   const pending = summaryQuery.data?.unanswered ?? 0;
 

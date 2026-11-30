@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 
 import { useRevalidateConnectionOnRevoked } from '@/features/google/queries';
 import { queryKeys } from '@/lib/query-keys';
@@ -39,11 +40,64 @@ export function useUnansweredCount(businessUrn: string, locationUrn: string | nu
   });
 }
 
+/** Las consultas que `useLiveReviews` no refresca sola: se actualizan al volver a entrar. */
+const NOT_LIVE = { live: false } as const;
+
 export function useReview(businessUrn: string, locationUrn: string, reviewUrn: string) {
   return useQuery({
     queryKey: queryKeys.review(businessUrn, locationUrn, reviewUrn),
     queryFn: () => reviewsApi.getReview(businessUrn, locationUrn, reviewUrn),
+    // Mientras se escribe una respuesta, la reseña no cambia sola debajo.
+    meta: NOT_LIVE,
   });
+}
+
+/** Si no se puede preguntar (sin red, el servidor dormido), se reintenta en este tiempo. */
+const FALLBACK_CHECK_MS = 60_000;
+
+/**
+ * Mantiene al día las reseñas en pantalla. Repite una consulta liviana ("¿cambió algo?") con el
+ * intervalo que indica el servidor: el que configura el admin de 7:00 a 23:30, cada 4 horas de
+ * madrugada. Solo si cambió algo vuelve a pedir el listado, el resumen y "Hoy"; así el costo no
+ * depende de cuántas reseñas tenga el negocio.
+ *
+ * - Con la pestaña en segundo plano no pregunta; al volver a ella, pregunta enseguida.
+ * - No toca las consultas marcadas `NOT_LIVE` (el detalle y el modo foco): ahí la persona está
+ *   respondiendo y la pantalla no tiene que moverse.
+ * - Si algún día el servidor avisa por SSE, lo único que cambia es qué dispara la invalidación.
+ */
+export function useLiveReviews(businessUrn: string, enabled: boolean) {
+  const queryClient = useQueryClient();
+  const seen = useRef<{ businessUrn: string; lastChangeAt: string | null } | null>(null);
+
+  const query = useQuery({
+    queryKey: queryKeys.reviewsChanges(businessUrn),
+    queryFn: () => reviewsApi.getReviewsChanges(businessUrn),
+    enabled,
+    refetchInterval: (current) => {
+      const seconds = current.state.data?.nextCheckInSeconds;
+      return seconds === undefined ? FALLBACK_CHECK_MS : seconds * 1000;
+    },
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+
+  const lastChangeAt = query.data?.lastChangeAt;
+
+  useEffect(() => {
+    if (lastChangeAt === undefined) return;
+
+    const previous = seen.current;
+    seen.current = { businessUrn, lastChangeAt };
+    // La primera respuesta (o la de otro negocio) solo marca desde dónde mirar.
+    if (previous?.businessUrn !== businessUrn || previous.lastChangeAt === lastChangeAt) return;
+
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.allReviews(businessUrn),
+      predicate: (candidate) => candidate.meta?.live !== false,
+    });
+  }, [businessUrn, lastChangeAt, queryClient]);
 }
 
 /** Invalida el listado y el detalle: una respuesta cambia el filtro "respondidas" de ambos. */
@@ -107,6 +161,7 @@ export function useReplyQueue(businessUrn: string) {
     // cambiarían de lugar bajo los dedos. Al volver a entrar se pide de nuevo.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
+    meta: NOT_LIVE,
   });
 }
 

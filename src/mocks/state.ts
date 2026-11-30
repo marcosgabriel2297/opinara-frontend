@@ -28,6 +28,8 @@ interface MockState {
   /** Sucursales dadas de alta a mano (`POST /locations`), tal como las devuelve la API. */
   manualLocations: Location[];
   reviews: typeof mockReviews;
+  /** Lo que devuelve `GET …/reviews/changes`: cambia cada vez que un test reemplaza las reseñas. */
+  reviewsChanges: { lastChangeAt: string | null; nextCheckInSeconds: number };
   campaigns: typeof mockCampaigns;
   /** Sucursales que NO tienen link de reseñas en Google. */
   locationsWithoutReviewUrl: Set<string>;
@@ -68,6 +70,7 @@ function createInitialState(): MockState {
     importedLocationNames: new Set([mockImportedLocation.googleName]),
     manualLocations: [],
     reviews: mockReviews.map((review) => ({ ...review })),
+    reviewsChanges: { lastChangeAt: '2026-10-30T09:00:00.000Z', nextCheckInSeconds: 60 },
     campaigns: mockCampaigns.map((campaign) => ({ ...campaign })),
     locationsWithoutReviewUrl: new Set<string>(),
     inactiveLocations: new Set<string>(),
@@ -142,6 +145,11 @@ export const givenMock = {
   },
   reviews: (reviews: typeof mockReviews) => {
     mockState.reviews = reviews.map((review) => ({ ...review }));
+    mockState.reviewsChanges = { ...mockState.reviewsChanges, lastChangeAt: new Date().toISOString() };
+  },
+  /** Cada cuántos segundos dice el servidor que se vuelva a preguntar. */
+  reviewsCheckEvery: (seconds: number) => {
+    mockState.reviewsChanges = { ...mockState.reviewsChanges, nextCheckInSeconds: seconds };
   },
   syncOutcome: (outcome: MockState['syncOutcome']) => {
     mockState.syncOutcome = outcome;
