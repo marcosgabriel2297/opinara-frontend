@@ -907,7 +907,7 @@ export const t = {
     blocked: {
       title: 'Tu cuenta está pausada por falta de pago',
       contact: 'Para volver a usar Opinara, comunicate con administración: {email}.',
-      customers: 'Tus QR y la tarjeta de sellos siguen funcionando para tus clientes.',
+      customers: 'Mientras tanto, tus QR no funcionan: quien los escanee ve que el código no está disponible.',
       switchTo: 'Ir a {business}',
     },
   },

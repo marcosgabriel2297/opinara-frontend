@@ -82,7 +82,9 @@ describe('bloqueado por falta de pago', () => {
       'href',
       'mailto:opinara.soporte@gmail.com',
     );
-    expect(screen.getByText('Tus QR y la tarjeta de sellos siguen funcionando para tus clientes.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Mientras tanto, tus QR no funcionan: quien los escanee ve que el código no está disponible.'),
+    ).toBeInTheDocument();
     expect(await screen.findByText('Bloqueado')).toBeInTheDocument();
     expect(await screen.findByRole('table', { name: 'Historial de pagos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
