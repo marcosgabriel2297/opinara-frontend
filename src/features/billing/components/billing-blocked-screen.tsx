@@ -11,7 +11,7 @@ import { BillingCard } from './billing-card';
 
 /**
  * Lo único que ve el equipo de un negocio bloqueado por falta de pago: que se comunique con
- * administración, y sus pagos. Los QR y la tarjeta de sellos de sus clientes siguen andando.
+ * administración, y sus pagos. Sus QR dejan de funcionar (dan 404) hasta que lo desbloqueen.
  */
 export function BillingBlockedScreen({ business }: { business: Business }) {
   const copy = t.billing.blocked;
