@@ -283,3 +283,32 @@ describe('refresh ante 401', () => {
     expect(session.getRefreshToken()).toBe(mockSession.refreshToken);
   });
 });
+
+describe('credentials', () => {
+  it('no manda cookies salvo que el endpoint lo pida', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    server.use(http.get(`${API_BASE_URL}/publico`, () => HttpResponse.json({ ok: true })));
+
+    await api.get('/publico', { schema: protectedSchema, auth: false });
+
+    expect(fetchSpy.mock.calls[0]?.[1]).not.toHaveProperty('credentials');
+  });
+
+  it('iniciar la conexion con Google manda `credentials: include`, para guardar la cookie que liga el flujo', async () => {
+    const { startConnection } = await import('@/features/google/api/google-api');
+    session.set({ accessToken: mockSession.accessToken, refreshToken: mockSession.refreshToken });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    server.use(
+      http.post(`${API_BASE_URL}/businesses/:businessUrn/google/connect`, () =>
+        HttpResponse.json({
+          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=x',
+          expiresAt: new Date().toISOString(),
+        }),
+      ),
+    );
+
+    await startConnection('urn:business:11111111-1111-1111-1111-111111111111');
+
+    expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include' });
+  });
+});

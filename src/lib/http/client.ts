@@ -16,6 +16,11 @@ export interface RequestOptions {
   /** Headers propios del endpoint (por ejemplo, el token de la tarjeta de sellos). */
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /**
+   * `include` solo donde la API deja una cookie que el navegador tiene que guardar aunque viva en otro
+   * origen (`api.`): hoy, iniciar la conexion con Google. El resto no usa cookies.
+   */
+  credentials?: RequestCredentials;
 }
 
 /** Respuesta de `/auth/login`, `/auth/register` y `/auth/refresh`: lo minimo que el cliente necesita. */
@@ -104,6 +109,7 @@ async function execute<TSchema extends z.ZodType>(
       headers,
       ...(body === undefined ? {} : { body }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;

@@ -14,9 +14,14 @@ import { z } from 'zod';
 
 const base = (businessUrn: string) => `/businesses/${encodeURIComponent(businessUrn)}/google`;
 
-/** Devuelve la URL de consentimiento de Google. Solo OWNER. */
+/**
+ * Devuelve la URL de consentimiento de Google. Solo OWNER.
+ *
+ * Con `credentials: 'include'`: la API deja una cookie que liga el flujo a este navegador, y el
+ * callback la exige. Sin ella, la vuelta de Google se rechaza.
+ */
 export function startConnection(businessUrn: string): Promise<{ authorizationUrl: string; expiresAt: string }> {
-  return api.post(`${base(businessUrn)}/connect`, { schema: authorizationRequestSchema });
+  return api.post(`${base(businessUrn)}/connect`, { schema: authorizationRequestSchema, credentials: 'include' });
 }
 
 export function getConnection(businessUrn: string): Promise<GoogleConnection> {
