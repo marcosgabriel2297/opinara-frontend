@@ -235,7 +235,9 @@ describe('vuelta del callback de Google', () => {
   it('los demás códigos del callback conservan su mensaje', async () => {
     renderApp(['/settings/google/callback?error=GOOGLE_INVALID_OAUTH_STATE']);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('El pedido de autorización venció.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El pedido de autorización venció o se abrió en otro navegador.',
+    );
   });
 
   it('confirma la conexión y ofrece seguir con las cuentas', async () => {
@@ -530,7 +532,7 @@ describe('datos del negocio en Configuración', () => {
 describe('vuelta de Google con error', () => {
   // El backend ahora redirige con `?error=` ante cualquier falla del callback, no solo si se cancela.
   it.each([
-    ['GOOGLE_INVALID_OAUTH_STATE', 'El pedido de autorización venció.'],
+    ['GOOGLE_INVALID_OAUTH_STATE', 'El pedido de autorización venció o se abrió en otro navegador.'],
     ['GOOGLE_MISSING_REFRESH_TOKEN', 'Quitá el acceso de Opinara en tu cuenta de Google'],
     ['GOOGLE_OAUTH_EXCHANGE_FAILED', 'No pudimos completar la autorización con Google.'],
     ['GOOGLE_UNAVAILABLE', 'Google no responde en este momento.'],

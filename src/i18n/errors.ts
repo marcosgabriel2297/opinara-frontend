@@ -53,7 +53,8 @@ export const errorMessages: Record<string, string> = {
   GOOGLE_CONNECTION_NOT_FOUND: 'Todavía no conectaste tu cuenta de Google.',
   GOOGLE_ALREADY_CONNECTED: 'Este negocio ya tiene una conexión activa con Google.',
   GOOGLE_CONNECTION_REVOKED: 'Se revocó el acceso a Google. Hay que volver a conectar la cuenta.',
-  GOOGLE_INVALID_OAUTH_STATE: 'El pedido de autorización venció. Empezá la conexión de nuevo.',
+  GOOGLE_INVALID_OAUTH_STATE:
+    'El pedido de autorización venció o se abrió en otro navegador. Empezá la conexión de nuevo desde acá.',
   GOOGLE_OAUTH_EXCHANGE_FAILED: 'No pudimos completar la autorización con Google. Probá de nuevo.',
   GOOGLE_MISSING_REFRESH_TOKEN:
     'Google no devolvió los permisos completos. Quitá el acceso de Opinara en tu cuenta de Google (Seguridad → Conexiones con terceros) y volvé a conectar.',
