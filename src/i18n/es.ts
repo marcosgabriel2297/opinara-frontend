@@ -466,6 +466,12 @@ export const t = {
       since: 'Escaneos con fecha desde el {date}. Los anteriores están en el total.',
       noData: 'Todavía no hay escaneos con fecha. Aparecen acá desde el próximo.',
     },
+    refresh: {
+      action: 'Actualizar escaneos',
+      pending: 'Actualizando…',
+      done: 'Actualizado.',
+      error: 'No pudimos actualizar los escaneos. Probá de nuevo.',
+    },
     title: 'Campañas y QR',
     subtitle: 'Cada campaña es un QR que ponés en el local.',
     create: 'Crear campaña',

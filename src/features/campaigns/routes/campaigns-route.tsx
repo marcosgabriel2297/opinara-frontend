@@ -17,6 +17,7 @@ import { t } from '@/i18n';
 
 import { CampaignStatsRow } from '../components/campaign-stats';
 import { CreateCampaignForm } from '../components/create-campaign-form';
+import { RefreshScansButton } from '../components/refresh-scans-button';
 import { useCampaigns } from '../queries';
 
 export default function CampaignsRoute() {
@@ -125,6 +126,8 @@ export default function CampaignsRoute() {
             }
           />
         )}
+
+        {campaigns.length > 0 && <RefreshScansButton businessUrn={business.urn} />}
 
         {campaigns.length > 0 && (
           // Una fila por campaña en una sola superficie: nombre y sucursal, estado y escaneos en

@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/use-auth';
 import { type Business, hasFeature } from '@/features/businesses/api/schemas';
 import { useCurrentBusiness } from '@/features/businesses/use-business';
+import { RefreshScansButton } from '@/features/campaigns/components/refresh-scans-button';
 import { ScanChart } from '@/features/campaigns/components/scan-chart';
 import { useCampaigns, useScansByWeek } from '@/features/campaigns/queries';
 import { useGoogleConnection } from '@/features/google/queries';
@@ -323,6 +324,7 @@ function QrSection({
             <span className="text-muted-foreground text-sm">{plural(totalScans, t.home.qr.total)}</span>
           </p>
           {scansQuery.data !== undefined && <ScanChart data={scansQuery.data} />}
+          <RefreshScansButton businessUrn={business.urn} />
         </>
       )}
     </section>

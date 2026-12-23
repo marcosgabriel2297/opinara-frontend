@@ -1,8 +1,11 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { session } from '@/lib/http';
-import { mockReviews } from '@/mocks/fixtures';
+import { API_BASE_URL, session } from '@/lib/http';
+import { mockCampaigns, mockReviews } from '@/mocks/fixtures';
+import { server } from '@/mocks/server';
 import { givenMock } from '@/mocks/state';
 import { renderApp, signIn } from '@/test/render';
 
@@ -66,6 +69,36 @@ describe('Hoy', () => {
     expect(await screen.findByText(/Todavía no hay escaneos con fecha/)).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Escaneos por semana' })).not.toBeInTheDocument();
     expect(screen.queryByText(/^Semana del/)).not.toBeInTheDocument();
+  });
+
+  it('actualiza el total y la evolución de escaneos sin recargar la página', async () => {
+    givenMock.scanWeeks([]);
+    renderApp(['/']);
+    const section = (await screen.findByRole('heading', { name: 'Tus QR' })).closest('section')!;
+    await within(section).findByText(/Todavía no hay escaneos con fecha/);
+    expect(within(section).queryByText('777')).not.toBeInTheDocument();
+
+    server.use(
+      http.get(`${API_BASE_URL}/businesses/:businessUrn/campaigns`, () =>
+        HttpResponse.json([{ ...mockCampaigns[0]!, stats: { scans: 777, googleClicks: 777 } }]),
+      ),
+    );
+    givenMock.scanWeeks([1]);
+    await userEvent.click(within(section).getByRole('button', { name: 'Actualizar escaneos' }));
+
+    expect(await within(section).findByText('777')).toBeInTheDocument();
+    expect(await within(section).findByRole('table', { name: 'Escaneos por semana' })).toBeInTheDocument();
+    expect(await within(section).findByText('Actualizado.')).toBeInTheDocument();
+  });
+
+  it('si no puede actualizar los escaneos, lo dice', async () => {
+    renderApp(['/']);
+    const button = await screen.findByRole('button', { name: 'Actualizar escaneos' });
+
+    server.use(http.get(`${API_BASE_URL}/businesses/:businessUrn/scans`, () => HttpResponse.json({}, { status: 400 })));
+    await userEvent.click(button);
+
+    expect(await screen.findByText(/No pudimos actualizar los escaneos/)).toBeInTheDocument();
   });
 
   it('sin Google ni sucursales, guía con los primeros pasos', async () => {

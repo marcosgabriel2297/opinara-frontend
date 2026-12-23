@@ -49,3 +49,19 @@ export function useScansByWeek(businessUrn: string, campaignUrn: string | null) 
     queryFn: () => campaignsApi.getScansByWeek(businessUrn, campaignUrn, SCAN_WEEKS),
   });
 }
+
+/**
+ * Vuelve a pedir los escaneos: los totales (vienen en las campañas) y la evolución por semana.
+ * Con `throwOnError` para poder avisar si falló, en vez de dejar el número viejo como si fuera nuevo.
+ */
+export function useRefreshScans(businessUrn: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.campaigns(businessUrn) }, { throwOnError: true }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.allScans(businessUrn) }, { throwOnError: true }),
+      ]),
+  });
+}
