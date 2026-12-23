@@ -15,6 +15,7 @@ import { t } from '@/i18n';
 import { CampaignStatsRow } from '../components/campaign-stats';
 import { DestinationCard } from '../components/destination-card';
 import { QrRequestCard } from '../components/qr-request-card';
+import { RefreshScansButton } from '../components/refresh-scans-button';
 import { ScanChart } from '../components/scan-chart';
 import { resolveDestination } from '../destination';
 import { useCampaign, useRequestQr, useScansByWeek } from '../queries';
@@ -117,6 +118,7 @@ export default function CampaignDetailRoute() {
                         <ScanChart data={scansQuery.data} />
                       </div>
                     )}
+                    <RefreshScansButton businessUrn={business.urn} />
                   </CardContent>
                 </Card>
               </div>
