@@ -871,7 +871,7 @@ export const t = {
           'Tocá «Agregar».',
         ],
         iosChromeSteps: [
-          'Tocá Compartir (el cuadrado con la flecha hacia arriba): está en la barra de direcciones, a la derecha.',
+          'Tocá Compartir (el cuadrado con la flecha hacia arriba): está arriba, al lado de la barra de direcciones.',
           'Deslizá la lista hacia abajo y elegí «Agregar a inicio». Si no está, tocá «Más» o «Ver más».',
           'Tocá «Agregar».',
         ],

@@ -285,7 +285,7 @@ describe('agregar la tarjeta a la pantalla de inicio', () => {
     const { user } = renderApp([card]);
 
     await user.click(await screen.findByRole('button', { name: action }));
-    expect(screen.getByText(/está en la barra de direcciones/)).toBeVisible();
+    expect(screen.getByText(/al lado de la barra de direcciones/)).toBeVisible();
 
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await user.click(screen.getByRole('button', { name: 'Copiar link para Safari' }));
