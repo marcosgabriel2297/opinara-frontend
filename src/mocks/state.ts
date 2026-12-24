@@ -56,7 +56,7 @@ interface MockState {
   loyalty: {
     programs: LoyaltyProgram[];
     members: (typeof mockLoyaltyMembers)[number][];
-    events: (LoyaltyEvent & { memberUrn: string; programUrn: string; undone: boolean })[];
+    events: (LoyaltyEvent & { memberUrn: string; programUrn: string; undone: boolean; claimedBefore: string[] })[];
   };
 }
 

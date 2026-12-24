@@ -91,6 +91,8 @@ export function Toaster({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => {
                   toast.action?.onClick();
+                  // Si este aviso tapó a un `undoable`, lo que había quedado pendiente se ejecuta ya.
+                  flushPending();
                   window.clearTimeout(timer.current);
                   setToast(null);
                 }}

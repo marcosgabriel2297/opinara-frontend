@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm, type FieldErrors, type UseFormRegister } from 'react-hook-form';
+import { FormProvider, useForm, useFormContext } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 
 import { paths } from '@/app/paths';
@@ -8,6 +8,7 @@ import { Field } from '@/components/field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,8 +16,9 @@ import { type Location } from '@/features/locations/api/schemas';
 import { errorMessage, t } from '@/i18n';
 import { describedBy } from '@/lib/described-by';
 
-import { createProgramSchema, type CreateProgramValues } from '../api/validation';
+import { createProgramSchema, type CreateProgramValues, type RewardValues } from '../api/validation';
 import { useCreateProgram } from '../queries';
+import { MilestoneFields } from './milestone-fields';
 
 interface CreateProgramFormProps {
   businessUrn: string;
@@ -32,19 +34,22 @@ export function CreateProgramForm({ businessUrn, locations, onCancel }: CreatePr
   const navigate = useNavigate();
   const [submitError, setSubmitError] = useState<unknown>(null);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateProgramValues>({
+  const form = useForm<CreateProgramValues>({
     resolver: zodResolver(createProgramSchema),
     defaultValues: {
       locationUrn: locations[0]?.urn ?? '',
       rewardDescription: '',
+      rewardHidden: false,
       stampsRequired: DEFAULT_STAMPS,
+      milestones: [],
       terms: '',
     },
   });
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = form;
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null);
@@ -52,6 +57,8 @@ export function CreateProgramForm({ businessUrn, locations, onCancel }: CreatePr
       const program = await createMutation.mutateAsync({
         locationUrn: values.locationUrn,
         rewardDescription: values.rewardDescription,
+        rewardHidden: values.rewardHidden,
+        milestones: values.milestones,
         stampsRequired: values.stampsRequired,
         ...(values.terms === '' ? {} : { terms: values.terms }),
       });
@@ -93,7 +100,9 @@ export function CreateProgramForm({ businessUrn, locations, onCancel }: CreatePr
             </NativeSelect>
           </Field>
 
-          <RewardFields register={register} errors={errors} idPrefix="program" autoFocus />
+          <FormProvider {...form}>
+            <RewardFields idPrefix="program" autoFocus />
+          </FormProvider>
 
           <div className="mt-2 flex items-center gap-3 border-t pt-4">
             <Button type="submit" disabled={isSubmitting}>
@@ -109,23 +118,16 @@ export function CreateProgramForm({ businessUrn, locations, onCancel }: CreatePr
   );
 }
 
-type RewardValues = Pick<CreateProgramValues, 'rewardDescription' | 'stampsRequired' | 'terms'>;
-
 /**
- * Premio, sellos y condiciones: los mismos campos al crear y al editar. Recibe el `register` de un
- * formulario que tenga al menos estos tres campos.
+ * Premios, sellos y condiciones: los mismos campos al crear y al editar. Va dentro del `FormProvider`
+ * de un formulario que tenga al menos los campos de `RewardValues`.
  */
-export function RewardFields({
-  register: reg,
-  errors: err,
-  idPrefix,
-  autoFocus = false,
-}: {
-  register: UseFormRegister<RewardValues>;
-  errors: FieldErrors<RewardValues>;
-  idPrefix: string;
-  autoFocus?: boolean;
-}) {
+export function RewardFields({ idPrefix, autoFocus = false }: { idPrefix: string; autoFocus?: boolean }) {
+  const {
+    register: reg,
+    formState: { errors: err },
+  } = useFormContext<RewardValues>();
+
   return (
     <>
       <Field
@@ -142,6 +144,16 @@ export function RewardFields({
           {...reg('rewardDescription')}
         />
       </Field>
+
+      <div className="grid gap-1">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox aria-describedby={`${idPrefix}-hidden-hint`} {...reg('rewardHidden')} />
+          {t.loyalty.fields.hidden}
+        </label>
+        <p id={`${idPrefix}-hidden-hint`} className="text-muted-foreground text-xs">
+          {t.loyalty.fields.hiddenHint}
+        </p>
+      </div>
 
       <Field
         id={`${idPrefix}-stamps`}
@@ -161,6 +173,8 @@ export function RewardFields({
           {...reg('stampsRequired', { valueAsNumber: true })}
         />
       </Field>
+
+      <MilestoneFields idPrefix={idPrefix} />
 
       <Field
         id={`${idPrefix}-terms`}

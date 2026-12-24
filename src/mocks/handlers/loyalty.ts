@@ -1,6 +1,12 @@
 import { http, HttpResponse } from 'msw';
 
-import { type LoyaltyEvent, type LoyaltyMember } from '@/features/loyalty/api/schemas';
+import {
+  type ClientLoyaltyReward,
+  type LoyaltyEvent,
+  type LoyaltyMember,
+  type LoyaltyProgram,
+  type LoyaltyReward,
+} from '@/features/loyalty/api/schemas';
 import { API_BASE_URL } from '@/lib/http';
 
 import {
@@ -45,16 +51,57 @@ const programOf = (urn: string) => mockState.loyalty.programs.find((program) => 
 const memberByCode = (code: string) =>
   mockState.loyalty.members.find((member) => member.memberCode === code.toUpperCase());
 
+/** Los premios intermedios y el final, y en qué está cada uno: como `rewardsOf` del backend. */
+function rewardsOf(program: LoyaltyProgram, stamps = 0, claimed: string[] = []): LoyaltyReward[] {
+  const status = (at: number): LoyaltyReward['status'] => (stamps >= at ? 'AVAILABLE' : 'PENDING');
+  return [
+    ...program.milestones.map(({ id, ...milestone }) => ({
+      ...milestone,
+      milestoneId: id,
+      status: claimed.includes(id) ? ('CLAIMED' as const) : status(milestone.stamps),
+    })),
+    {
+      milestoneId: null,
+      stamps: program.stampsRequired,
+      description: program.rewardDescription,
+      hidden: program.rewardHidden,
+      status: status(program.stampsRequired),
+    },
+  ];
+}
+
+/** Lo que puede ver el cliente: los sorpresa que no alcanzó, sin su descripción. */
+function clientRewards(program: LoyaltyProgram, stamps = 0, claimed: string[] = []) {
+  const rewards = rewardsOf(program, stamps, claimed).map(({ milestoneId: _id, ...reward }): ClientLoyaltyReward =>
+    reward.hidden && reward.status === 'PENDING'
+      ? { ...reward, description: 'una sorpresa' }
+      : { ...reward, hidden: false },
+  );
+  return { rewardDescription: rewards.at(-1)?.description ?? '', rewards };
+}
+
+type MilestoneBody = { id?: string; stamps: number; description: string; hidden?: boolean }[];
+
+const toMilestones = (milestones: MilestoneBody): LoyaltyProgram['milestones'] =>
+  milestones
+    .map((milestone) => ({
+      ...milestone,
+      id: milestone.id ?? `milestone-${String(milestone.stamps)}`,
+      hidden: milestone.hidden ?? false,
+    }))
+    .sort((a, b) => a.stamps - b.stamps);
+
 /** Lo que devuelve la caja: sin el token. */
 function toStaff(member: StoredMember): LoyaltyMember {
   const program = programOf(member.programUrn);
   const stampsRequired = program?.stampsRequired ?? member.stampsRequired;
-  const { cardToken: _token, ...rest } = member;
+  const { cardToken: _token, claimedMilestones, ...rest } = member;
   const cooldownMs = (program?.stampCooldownMinutes ?? 0) * 60 * 1000;
   return {
     ...rest,
     stampsRequired,
     rewardAvailable: member.stamps >= stampsRequired,
+    rewards: program === undefined ? [] : rewardsOf(program, member.stamps, claimedMilestones),
     nextStampAt:
       member.lastStampAt === null ? null : new Date(Date.parse(member.lastStampAt) + cooldownMs).toISOString(),
   };
@@ -79,7 +126,13 @@ function bump(programUrn: string, counter: 'members' | 'stamps' | 'redemptions',
   );
 }
 
-function record(member: StoredMember, type: LoyaltyEvent['type'], amount: number) {
+function record(
+  member: StoredMember,
+  type: LoyaltyEvent['type'],
+  amount: number,
+  /** Los intermedios que tenía canjeados antes: lo que vuelve al deshacer un canje. */
+  claimedBefore: string[] = [],
+) {
   const createdAt = new Date();
   const event = {
     urn: `urn:loyalty-event:${String(mockState.loyalty.events.length + 1)}`,
@@ -90,9 +143,10 @@ function record(member: StoredMember, type: LoyaltyEvent['type'], amount: number
     memberUrn: member.urn,
     programUrn: member.programUrn,
     undone: false,
+    claimedBefore,
   };
   mockState.loyalty.events = [...mockState.loyalty.events, event];
-  const { memberUrn: _member, programUrn: _program, undone: _undone, ...publicEvent } = event;
+  const { memberUrn: _member, programUrn: _program, undone: _undone, claimedBefore: _claimed, ...publicEvent } = event;
   return publicEvent;
 }
 
@@ -105,7 +159,7 @@ function publicView(member: StoredMember) {
     business: { name: business.name, slug: business.slug, logoUpdatedAt: business.logoUpdatedAt },
     location: { title: program.location.title },
     program: {
-      rewardDescription: program.rewardDescription,
+      ...clientRewards(program, member.stamps, member.claimedMilestones),
       stampsRequired: program.stampsRequired,
       terms: program.terms,
       active: program.status === 'ACTIVE' && business.features.includes('LOYALTY'),
@@ -146,6 +200,8 @@ export const loyaltyHandlers = [
     const body = (await request.json()) as {
       locationUrn: string;
       rewardDescription: string;
+      rewardHidden?: boolean;
+      milestones?: MilestoneBody;
       stampsRequired?: number;
       terms?: string;
     };
@@ -169,6 +225,8 @@ export const loyaltyHandlers = [
       status: 'ACTIVE' as const,
       stampsRequired: body.stampsRequired ?? 5,
       rewardDescription: body.rewardDescription,
+      rewardHidden: body.rewardHidden ?? false,
+      milestones: toMilestones(body.milestones ?? []),
       terms: body.terms ?? null,
       stampCooldownMinutes: 10,
       reminderMessage: mockDefaultReminderMessage,
@@ -197,6 +255,7 @@ export const loyaltyHandlers = [
     const updated = {
       ...program,
       ...body,
+      milestones: body.milestones === undefined ? program.milestones : toMilestones(body.milestones as MilestoneBody),
       terms: body.terms === undefined ? program.terms : body.terms === '' ? null : (body.terms as string),
       ...(body.reminderMessage === undefined
         ? {}
@@ -284,32 +343,52 @@ export const loyaltyHandlers = [
       lastStampAt: new Date().toISOString(),
     });
     bump(program.urn, 'stamps', 1);
+    const staff = toStaff(updated);
     return HttpResponse.json(
       {
-        member: toStaff(updated),
+        member: staff,
         event: record(updated, 'STAMP', 1),
+        reachedReward:
+          staff.rewards.find((reward) => reward.status === 'AVAILABLE' && reward.stamps === updated.stamps) ?? null,
         rewardReached: member.stamps < program.stampsRequired && updated.stamps >= program.stampsRequired,
       },
       { status: 201 },
     );
   }),
 
-  http.post(`${base}/programs/:programUrn/members/:memberCode/redemptions`, ({ params }) => {
+  http.post(`${base}/programs/:programUrn/members/:memberCode/redemptions`, async ({ params, request }) => {
     const program = programOf(decode(params.programUrn));
     if (program === undefined) return error(404, 'LOYALTY_PROGRAM_NOT_FOUND');
     if (program.status !== 'ACTIVE') return error(409, 'LOYALTY_PROGRAM_PAUSED');
     const member = memberByCode(decode(params.memberCode));
     if (member === undefined) return error(404, 'LOYALTY_MEMBER_NOT_FOUND');
     if (member.programUrn !== program.urn) return error(409, 'LOYALTY_WRONG_LOCATION');
-    if (member.stamps < program.stampsRequired) return error(409, 'LOYALTY_NOT_ENOUGH_STAMPS');
+    const { milestoneId = null } = (await request.json()) as { milestoneId?: string };
+    const claimed = member.claimedMilestones ?? [];
+    const rewards = rewardsOf(program, member.stamps, claimed);
+    const reward = rewards.find((candidate) => candidate.milestoneId === milestoneId);
+    if (reward === undefined) return error(404, 'LOYALTY_REWARD_NOT_FOUND');
+    if (reward.status === 'CLAIMED') return error(409, 'LOYALTY_REWARD_ALREADY_CLAIMED');
+    if (reward.status === 'PENDING') return error(409, 'LOYALTY_NOT_ENOUGH_STAMPS');
+    if (milestoneId === null && rewards.some((other) => other !== reward && other.status === 'AVAILABLE')) {
+      return error(409, 'LOYALTY_PENDING_REWARDS');
+    }
 
+    // El intermedio no gasta sellos; el final sí, y empieza otra vuelta.
+    const amount = milestoneId === null ? program.stampsRequired : 0;
     const updated = update(member.memberCode, {
-      stamps: member.stamps - program.stampsRequired,
+      stamps: member.stamps - amount,
       totalRedemptions: member.totalRedemptions + 1,
+      claimedMilestones: milestoneId === null ? [] : [...claimed, milestoneId],
     });
     bump(program.urn, 'redemptions', 1);
     return HttpResponse.json(
-      { member: toStaff(updated), event: record(updated, 'REDEMPTION', program.stampsRequired), rewardReached: false },
+      {
+        member: toStaff(updated),
+        event: record(updated, 'REDEMPTION', amount, claimed),
+        rewardReached: false,
+        reachedReward: null,
+      },
       { status: 201 },
     );
   }),
@@ -331,7 +410,12 @@ export const loyaltyHandlers = [
     });
     bump(program.urn, 'stamps', -stamps);
     return HttpResponse.json(
-      { member: toStaff(updated), event: record(updated, 'STAMP_REMOVAL', stamps), rewardReached: false },
+      {
+        member: toStaff(updated),
+        event: record(updated, 'STAMP_REMOVAL', stamps),
+        rewardReached: false,
+        reachedReward: null,
+      },
       { status: 201 },
     );
   }),
@@ -364,6 +448,7 @@ export const loyaltyHandlers = [
       reverted = update(member.memberCode, {
         stamps: member.stamps + event.amount,
         totalRedemptions: member.totalRedemptions - 1,
+        claimedMilestones: event.claimedBefore,
       });
       bump(event.programUrn, 'redemptions', -1);
     } else {
@@ -396,43 +481,47 @@ export const loyaltyHandlers = [
       if (member.remindersOptOutBy !== null) return [];
       const lastVisit = member.lastStampAt ?? member.createdAt ?? new Date(now).toISOString();
       if (member.lastReminderAt !== null && Date.parse(member.lastReminderAt) >= Date.parse(lastVisit)) return [];
-      const missing = program.stampsRequired - member.stamps;
+      const next = clientRewards(program, member.stamps, member.claimedMilestones).rewards.find(
+        (reward) => reward.stamps > member.stamps,
+      );
+      if (next === undefined) return [];
+      const missing = next.stamps - member.stamps;
       const near =
         member.stamps >= 1 &&
-        missing >= 1 &&
         missing <= 2 &&
         member.lastStampAt !== null &&
         new Date(member.lastStampAt).toDateString() !== today;
       // Igual que el backend: "no viene" es para los que no están cerca del premio (o tienen 0 sellos).
       const inactive =
-        member.stamps < Math.max(1, program.stampsRequired - 2) &&
-        now - Date.parse(lastVisit) >= program.inactiveDays * DAY_MS;
+        (member.stamps === 0 || missing > 2) && now - Date.parse(lastVisit) >= program.inactiveDays * DAY_MS;
       const reason = near ? 'NEAR_REWARD' : inactive ? 'INACTIVE' : null;
       if (reason === null || (reasonFilter !== null && reasonFilter !== reason)) return [];
-      return [{ member, program, reason, missing, lastVisit }];
+      return [{ member, program, reason, missing, lastVisit, reward: next.description }];
     });
 
     return HttpResponse.json({
-      items: matches.slice(page * limit, (page + 1) * limit).map(({ member, program, reason, missing, lastVisit }) => {
-        const values: Record<string, string> = {
-          nombre: member.name.split(' ')[0] ?? member.name,
-          faltan: missing === 1 ? '1 sello' : `${String(missing)} sellos`,
-          sellos: `${String(member.stamps)} de ${String(program.stampsRequired)} sellos`,
-          premio: program.rewardDescription,
-          negocio: mockBusiness.name,
-          sucursal: program.location.title,
-        };
-        const template = reason === 'NEAR_REWARD' ? program.reminderMessage : program.inactiveReminderMessage;
-        const text = template.replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
-        return {
-          member: toStaff(member),
-          program: { urn: member.programUrn, locationTitle: program.location.title },
-          reason,
-          missingStamps: missing,
-          daysSinceVisit: Math.floor((now - Date.parse(lastVisit)) / DAY_MS),
-          message: `${text.trim()}\nhttp://localhost:5173/card#token=${member.cardToken}`,
-        };
-      }),
+      items: matches
+        .slice(page * limit, (page + 1) * limit)
+        .map(({ member, program, reason, missing, lastVisit, reward }) => {
+          const values: Record<string, string> = {
+            nombre: member.name.split(' ')[0] ?? member.name,
+            faltan: missing === 1 ? '1 sello' : `${String(missing)} sellos`,
+            sellos: `${String(member.stamps)} de ${String(program.stampsRequired)} sellos`,
+            premio: reward,
+            negocio: mockBusiness.name,
+            sucursal: program.location.title,
+          };
+          const template = reason === 'NEAR_REWARD' ? program.reminderMessage : program.inactiveReminderMessage;
+          const text = template.replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
+          return {
+            member: toStaff(member),
+            program: { urn: member.programUrn, locationTitle: program.location.title },
+            reason,
+            missingStamps: missing,
+            daysSinceVisit: Math.floor((now - Date.parse(lastVisit)) / DAY_MS),
+            message: `${text.trim()}\nhttp://localhost:5173/card#token=${member.cardToken}`,
+          };
+        }),
       page,
       limit,
       total: matches.length,
@@ -523,7 +612,7 @@ export const loyaltyHandlers = [
       business: { name: business.name, slug: business.slug, logoUpdatedAt: business.logoUpdatedAt },
       location: { title: program.location.title },
       program: {
-        rewardDescription: program.rewardDescription,
+        ...clientRewards(program),
         stampsRequired: program.stampsRequired,
         terms: program.terms,
       },
@@ -563,6 +652,7 @@ export const loyaltyHandlers = [
         stamps: 0,
         stampsRequired: program.stampsRequired,
         rewardAvailable: false,
+        rewards: [],
         totalStamps: 0,
         totalRedemptions: 0,
         lastStampAt: null,

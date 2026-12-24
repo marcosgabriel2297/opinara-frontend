@@ -94,6 +94,8 @@ export const paths = {
   loyalty: routePatterns.loyalty,
   loyaltyProgram: (programUrn: string) => `/loyalty/programs/${enc(programUrn)}`,
   loyaltyRegister: routePatterns.loyaltyRegister,
+  /** La caja de una sucursal puntual: la elige y la deja recordada en este dispositivo. */
+  loyaltyRegisterFor: (programUrn: string) => `${routePatterns.loyaltyRegister}?program=${enc(programUrn)}`,
   loyaltyReminders: routePatterns.loyaltyReminders,
   loyaltyCard: routePatterns.loyaltyCard,
   settings: routePatterns.settings,

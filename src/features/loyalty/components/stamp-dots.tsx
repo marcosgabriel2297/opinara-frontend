@@ -1,4 +1,4 @@
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, GiftIcon } from 'lucide-react';
 
 import { t } from '@/i18n';
 import { cn } from '@/lib/utils';
@@ -7,6 +7,8 @@ interface StampDotsProps {
   stamps: number;
   total: number;
   size?: 'sm' | 'lg';
+  /** En qué sellos hay un premio: se marcan con un regalo hasta llegar. */
+  rewardAt?: number[];
   className?: string;
 }
 
@@ -14,7 +16,7 @@ interface StampDotsProps {
  * Los sellos de una tarjeta, como en una de cartón. Los que sobran después de completarla (se
  * acumulan para el próximo premio) no se dibujan: el número ya lo dice.
  */
-export function StampDots({ stamps, total, size = 'sm', className }: StampDotsProps) {
+export function StampDots({ stamps, total, size = 'sm', rewardAt = [], className }: StampDotsProps) {
   const filled = Math.min(stamps, total);
   const label = t.loyalty.card.progress.replace('{count}', String(stamps)).replace('{total}', String(total));
 
@@ -30,7 +32,13 @@ export function StampDots({ stamps, total, size = 'sm', className }: StampDotsPr
             index < filled ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card',
           )}
         >
-          {index < filled && <CheckIcon className={size === 'lg' ? 'size-5' : 'size-3'} strokeWidth={3} />}
+          {index < filled ? (
+            <CheckIcon className={size === 'lg' ? 'size-5' : 'size-3'} strokeWidth={3} />
+          ) : (
+            rewardAt.includes(index + 1) && (
+              <GiftIcon className={cn('text-brand-strong', size === 'lg' ? 'size-5' : 'size-3')} />
+            )
+          )}
         </span>
       ))}
     </div>

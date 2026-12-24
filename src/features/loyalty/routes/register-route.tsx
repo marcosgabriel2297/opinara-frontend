@@ -9,7 +9,7 @@ import {
   StampIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { paths } from '@/app/paths';
 import { ErrorState } from '@/components/error-state';
@@ -26,26 +26,46 @@ import { errorMessage, plural, t } from '@/i18n';
 import { isApiError } from '@/lib/http';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
-import { type LoyaltyActionResult, type LoyaltyMember, type LoyaltyProgram } from '../api/schemas';
+import { type LoyaltyActionResult, type LoyaltyMember, type LoyaltyProgram, type LoyaltyReward } from '../api/schemas';
 import { LoyaltyUpsell } from '../components/loyalty-upsell';
 import { QrScanner } from '../components/qr-scanner';
 import { StampDots } from '../components/stamp-dots';
 import { formatMemberCode, memberCodeFromQr } from '../member-code';
+import { rewardStamps } from '../program-rewards';
 import { useCardLink, useMemberByCode, useMembers, usePrograms, useRegisterActions } from '../queries';
 import { whatsAppUrl } from '../whatsapp';
 import { readRegisterProgram, writeRegisterProgram } from '../register-storage';
+import { formatStampTime, useStampCooldown, type StampCooldown } from '../use-stamp-cooldown';
 
 /**
  * La caja: pensada para usarse muchas veces por día, con una mano y apurado. Pantalla completa,
  * botones grandes y el resultado de cada acción bien visible, con "Deshacer" por si fue un error.
  *
- * La sucursal se elige una vez por dispositivo: la tarjeta de un cliente vale solo en la suya.
+ * La sucursal se elige una vez por dispositivo: la tarjeta de un cliente vale solo en la suya. Abrir
+ * la caja desde el detalle de una sucursal la cambia a esa.
  */
 export default function RegisterRoute() {
   const business = useCurrentBusiness();
   const included = hasFeature(business, 'LOYALTY');
   const programsQuery = usePrograms(business.urn, included);
-  const [programUrn, setProgramUrn] = useState<string | null>(() => readRegisterProgram(business.urn));
+  // Desde el detalle de una sucursal se llega con `?program=`: esa pasa a ser la caja de este
+  // dispositivo, y el parámetro se saca para que recargar no la vuelva a forzar.
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('program');
+  const [programUrn, setProgramUrn] = useState<string | null>(() => requested ?? readRegisterProgram(business.urn));
+
+  useEffect(() => {
+    if (requested === null) return;
+    writeRegisterProgram(business.urn, requested);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('program');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [requested, business.urn, setParams]);
 
   const choose = (urn: string | null) => {
     setProgramUrn(urn);
@@ -277,7 +297,11 @@ function Register({ program }: { program: LoyaltyProgram }) {
   );
 }
 
-type LastAction = { kind: 'stamp' | 'redeem' | 'remove'; result: LoyaltyActionResult } | { kind: 'undone' };
+type LastAction =
+  | { kind: 'stamp' | 'remove'; result: LoyaltyActionResult }
+  /** `reward`: el que se entregó. Después de canjearlo ya no es el próximo. */
+  | { kind: 'redeem'; result: LoyaltyActionResult; reward: string }
+  | { kind: 'undone' };
 
 /**
  * La tarjeta elegida: sumar, canjear, deshacer, o el link nuevo si perdió el suyo. Un ADMIN
@@ -323,16 +347,32 @@ function MemberPanel({
   const otherLocation = detail.program.urn !== program.urn;
   // Lo último que respondió el backend manda: la consulta se refresca un instante después.
   const member: LoyaltyMember = last !== null && last.kind !== 'undone' ? last.result.member : detail;
+  // De a uno y en orden: el final va último, para que no se pierda un intermedio sin canjear.
+  const available = member.rewards.filter((reward) => reward.status === 'AVAILABLE');
+  const toRedeem = available[0];
   const paused = program.status !== 'ACTIVE' || !program.location.isActive;
   const busy =
     actions.stamp.isPending || actions.redeem.isPending || actions.removeStamps.isPending || actions.undo.isPending;
 
-  const run = async (kind: 'stamp' | 'redeem') => {
+  const stamp = async () => {
     setActionError(null);
     try {
-      const mutation = kind === 'stamp' ? actions.stamp : actions.redeem;
-      const result = await mutation.mutateAsync({ programUrn: program.urn, memberCode: detail.memberCode });
-      setLast({ kind, result });
+      const result = await actions.stamp.mutateAsync({ programUrn: program.urn, memberCode: detail.memberCode });
+      setLast({ kind: 'stamp', result });
+    } catch (error) {
+      setActionError(error);
+    }
+  };
+
+  const redeem = async ({ milestoneId, description }: LoyaltyReward) => {
+    setActionError(null);
+    try {
+      const result = await actions.redeem.mutateAsync({
+        programUrn: program.urn,
+        memberCode: detail.memberCode,
+        milestoneId,
+      });
+      setLast({ kind: 'redeem', result, reward: description });
     } catch (error) {
       setActionError(error);
     }
@@ -373,17 +413,29 @@ function MemberPanel({
               {member.phone} · {formatMemberCode(member.memberCode)}
             </p>
           </div>
-          <StampDots stamps={member.stamps} total={member.stampsRequired} size="lg" />
+          <StampDots
+            stamps={member.stamps}
+            total={member.stampsRequired}
+            size="lg"
+            rewardAt={rewardStamps(member.rewards)}
+          />
           <p className="text-lg font-medium tabular-nums">
             {t.loyalty.register.progress
               .replace('{count}', String(member.stamps))
               .replace('{total}', String(member.stampsRequired))}
           </p>
-          {member.rewardAvailable && !otherLocation && (
-            <p className="bg-brand-soft text-brand-strong flex items-center gap-2 rounded-md px-3 py-2 font-semibold">
-              <GiftIcon aria-hidden className="size-5" />
-              {t.loyalty.register.rewardAvailable} {program.rewardDescription}
-            </p>
+          {!otherLocation &&
+            available.map((reward) => (
+              <p
+                key={reward.stamps}
+                className="bg-brand-soft text-brand-strong flex items-center gap-2 rounded-md px-3 py-2 font-semibold"
+              >
+                <GiftIcon aria-hidden className="size-5 shrink-0" />
+                {t.loyalty.register.rewardAvailable} {reward.description}
+              </p>
+            ))}
+          {!otherLocation && available.length > 1 && (
+            <p className="text-muted-foreground text-sm">{t.loyalty.register.redeemInOrder}</p>
           )}
         </CardContent>
       </Card>
@@ -407,7 +459,7 @@ function MemberPanel({
               className="h-16 text-lg"
               disabled={busy || cooldown !== null}
               aria-describedby={cooldown !== null ? 'next-stamp' : undefined}
-              onClick={() => void run('stamp')}
+              onClick={() => void stamp()}
             >
               <StampIcon aria-hidden className="size-6" />
               {t.loyalty.register.addStamp}
@@ -416,10 +468,12 @@ function MemberPanel({
           </div>
           <Button
             size="lg"
-            variant={member.rewardAvailable ? 'default' : 'outline'}
+            variant={toRedeem !== undefined ? 'default' : 'outline'}
             className="h-16 text-lg"
-            disabled={busy || !member.rewardAvailable}
-            onClick={() => void run('redeem')}
+            disabled={busy || toRedeem === undefined}
+            onClick={() => {
+              if (toRedeem !== undefined) void redeem(toRedeem);
+            }}
           >
             <GiftIcon aria-hidden className="size-6" />
             {t.loyalty.register.redeem}
@@ -428,7 +482,7 @@ function MemberPanel({
       )}
 
       <div aria-live="polite" className="grid gap-3">
-        {last !== null && <LastActionNotice last={last} program={program} />}
+        {last !== null && <LastActionNotice last={last} />}
         {canUndo && (
           <Button variant="outline" disabled={busy} onClick={() => void undo()}>
             {t.loyalty.register.undo}
@@ -460,12 +514,12 @@ function MemberPanel({
   );
 }
 
-function LastActionNotice({ last, program }: { last: LastAction; program: LoyaltyProgram }) {
+function LastActionNotice({ last }: { last: LastAction }) {
   if (last.kind === 'undone') {
     return <p className="text-center font-medium">{t.loyalty.register.undone}</p>;
   }
 
-  const { member, rewardReached } = last.result;
+  const { member, rewardReached, reachedReward } = last.result;
   if (last.kind === 'remove') {
     return (
       <p className="bg-muted rounded-lg px-4 py-3 text-center text-lg font-semibold">
@@ -478,9 +532,11 @@ function LastActionNotice({ last, program }: { last: LastAction; program: Loyalt
   }
   const text =
     last.kind === 'redeem'
-      ? t.loyalty.register.redeemed.replace('{reward}', program.rewardDescription)
-      : rewardReached
-        ? t.loyalty.register.rewardReached.replace('{reward}', program.rewardDescription)
+      ? t.loyalty.register.redeemed.replace('{reward}', last.reward)
+      : reachedReward !== null
+        ? (rewardReached ? t.loyalty.register.rewardReached : t.loyalty.register.milestoneReached)
+            .replace('{count}', String(member.stamps))
+            .replace('{reward}', reachedReward.description)
         : t.loyalty.register.stamped
             .replace('{count}', String(member.stamps))
             .replace('{total}', String(member.stampsRequired));
@@ -488,7 +544,7 @@ function LastActionNotice({ last, program }: { last: LastAction; program: Loyalt
   return (
     <p
       className={
-        rewardReached || last.kind === 'redeem'
+        reachedReward !== null || last.kind === 'redeem'
           ? 'bg-primary text-primary-foreground rounded-lg px-4 py-4 text-center text-xl font-semibold'
           : 'bg-brand-soft text-brand-strong rounded-lg px-4 py-3 text-center text-lg font-semibold'
       }
@@ -591,42 +647,6 @@ function RemoveStamps({
   );
 }
 
-interface StampCooldown {
-  until: number;
-  remainingMs: number;
-}
-
-/**
- * Cuánto falta para poder sumar otro sello, o `null` si ya se puede. Corre cada segundo mientras
- * falta y se apaga sola al llegar: ahí el botón se vuelve a habilitar. El backend sigue siendo el
- * que decide: si el reloj del dispositivo está adelantado, responde `LOYALTY_STAMP_COOLDOWN`.
- */
-function useStampCooldown(nextStampAt: string | null): StampCooldown | null {
-  const until = nextStampAt === null ? null : Date.parse(nextStampAt);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (until === null || Number.isNaN(until)) return;
-    const tick = () => {
-      const current = Date.now();
-      setNow(current);
-      if (current >= until) window.clearInterval(timer);
-    };
-    // El primer tick enseguida: `now` puede venir de hace rato si la tarjeta estuvo abierta sin espera.
-    const first = window.setTimeout(tick, 0);
-    const timer = window.setInterval(tick, 1000);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-    };
-  }, [until]);
-
-  if (until === null || Number.isNaN(until) || until <= now) return null;
-  return { until, remainingMs: until - now };
-}
-
-const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
-
 /** "Faltan 9:42" (o "1:05:00" si el tiempo mínimo es de horas). */
 function formatRemaining(ms: number): string {
   const total = Math.ceil(ms / 1000);
@@ -647,7 +667,7 @@ function NextStamp({ id, cooldown }: { id: string; cooldown: StampCooldown }) {
   return (
     <p id={id} className="text-muted-foreground flex items-center justify-center gap-1.5 text-sm">
       <ClockIcon aria-hidden className="size-4" />
-      <span>{r.nextStampAt.replace('{time}', timeFormat.format(cooldown.until))}</span>
+      <span>{r.nextStampAt.replace('{time}', formatStampTime(cooldown.until))}</span>
       <span aria-hidden className="tabular-nums">
         · {r.nextStampIn.replace('{remaining}', formatRemaining(cooldown.remainingMs))}
       </span>

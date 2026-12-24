@@ -15,12 +15,14 @@ import { formatRelativeDays } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { type LoyaltyMember, type LoyaltyProgram } from '../api/schemas';
+import { formatMemberCode } from '../member-code';
 import { useDeleteMember, useMembers, useSetMemberReminders } from '../queries';
+import { MemberStampActions } from './member-stamp-actions';
 import { StampDots } from './stamp-dots';
 
 const PAGE_SIZE = 20;
 
-/** Los clientes de la tarjeta de una sucursal. Borrar (con deshacer) queda para OWNER y ADMIN. */
+/** Los clientes de la tarjeta de una sucursal, con su código y los sellos a mano. Borrar (con deshacer) queda para OWNER y ADMIN. */
 export function ProgramMembers({
   businessUrn,
   program,
@@ -132,9 +134,12 @@ export function ProgramMembers({
           <ul className="divide-y rounded-md border">
             {members.map((member) => (
               <li key={member.urn} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3">
-                <div className="grid min-w-0 flex-1 gap-0.5">
+                <div className="grid min-w-40 flex-1 gap-0.5">
                   <p className="truncate font-medium">{member.name}</p>
                   <p className="text-muted-foreground text-sm tabular-nums">{member.phone}</p>
+                  <p className="text-muted-foreground text-sm tabular-nums">
+                    {t.loyalty.program.memberCode.replace('{code}', formatMemberCode(member.memberCode))}
+                  </p>
                 </div>
                 <div className="grid justify-items-end gap-1">
                   <StampDots stamps={member.stamps} total={member.stampsRequired} />
@@ -148,6 +153,7 @@ export function ProgramMembers({
                       ` · ${t.loyalty.program.reminded.replace('{when}', formatRelativeDays(member.lastReminderAt) ?? '')}`}
                   </p>
                 </div>
+                <MemberStampActions program={program} member={member} onError={setActionError} />
                 {member.marketing && <Badge variant="outline">{t.loyalty.program.marketing}</Badge>}
                 {member.remindersOptOutBy !== null && (
                   <Badge
@@ -157,33 +163,35 @@ export function ProgramMembers({
                     {t.loyalty.program.remindersOff}
                   </Badge>
                 )}
-                {canManage && member.remindersOptOutBy !== 'CLIENT' && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={remindersMutation.isPending}
-                    aria-label={(member.remindersOptOutBy === null
-                      ? t.loyalty.program.stopReminders
-                      : t.loyalty.program.resumeReminders
-                    ).replace('{name}', member.name)}
-                    onClick={() => {
-                      toggleReminders(member);
-                    }}
-                  >
-                    {member.remindersOptOutBy === null ? <BellOffIcon aria-hidden /> : <BellIcon aria-hidden />}
-                  </Button>
-                )}
                 {canManage && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t.loyalty.program.deleteLabel.replace('{name}', member.name)}
-                    onClick={() => {
-                      remove(member);
-                    }}
-                  >
-                    <Trash2Icon aria-hidden />
-                  </Button>
+                  <div className="ml-auto flex items-center gap-1">
+                    {member.remindersOptOutBy !== 'CLIENT' && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={remindersMutation.isPending}
+                        aria-label={(member.remindersOptOutBy === null
+                          ? t.loyalty.program.stopReminders
+                          : t.loyalty.program.resumeReminders
+                        ).replace('{name}', member.name)}
+                        onClick={() => {
+                          toggleReminders(member);
+                        }}
+                      >
+                        {member.remindersOptOutBy === null ? <BellOffIcon aria-hidden /> : <BellIcon aria-hidden />}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t.loyalty.program.deleteLabel.replace('{name}', member.name)}
+                      onClick={() => {
+                        remove(member);
+                      }}
+                    >
+                      <Trash2Icon aria-hidden />
+                    </Button>
+                  </div>
                 )}
               </li>
             ))}

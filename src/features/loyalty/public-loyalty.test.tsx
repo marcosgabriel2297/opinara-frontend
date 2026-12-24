@@ -1,6 +1,7 @@
-import { screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { browser } from '@/lib/browser';
 import { session } from '@/lib/http';
 import { mockBusiness, mockLoyaltyMembers, mockLoyaltyProgram } from '@/mocks/fixtures';
 import { givenMock, mockState } from '@/mocks/state';
@@ -206,5 +207,107 @@ describe('los avisos por WhatsApp desde la tarjeta', () => {
     await user.click(toggle);
     expect(await screen.findByText('Listo, te vamos a avisar.')).toBeInTheDocument();
     expect(mockState.loyalty.members[0]?.remindersOptOutBy).toBeNull();
+  });
+});
+
+describe('agregar la tarjeta a la pantalla de inicio', () => {
+  const card = `/card#token=${ANA.cardToken}`;
+  const action = 'Agregar a la pantalla de inicio';
+
+  afterEach(() => {
+    // El aviso de instalación queda guardado a nivel de módulo: esto lo descarta.
+    act(() => {
+      window.dispatchEvent(new Event('appinstalled'));
+    });
+    vi.restoreAllMocks();
+  });
+
+  function offerInstall(outcome: 'accepted' | 'dismissed') {
+    const prompt = vi.fn(() => Promise.resolve());
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt,
+      userChoice: Promise.resolve({ outcome }),
+    });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    return prompt;
+  }
+
+  it('en Android, el botón abre el diálogo de instalación del navegador', async () => {
+    vi.spyOn(browser, 'isAndroid').mockReturnValue(true);
+    const { user } = renderApp([card]);
+    await screen.findByText('3 de 5 sellos');
+    expect(document.querySelector('link[rel="manifest"]')).toHaveAttribute('href', '/card.webmanifest');
+
+    const prompt = offerInstall('accepted');
+    await user.click(screen.getByRole('button', { name: action }));
+
+    expect(prompt).toHaveBeenCalledOnce();
+    expect(await screen.findByText(/¡Listo! Buscá «Mi tarjeta»/)).toBeInTheDocument();
+  });
+
+  it('en Android, si cancela o el navegador no lo ofrece, quedan los pasos a mano', async () => {
+    vi.spyOn(browser, 'isAndroid').mockReturnValue(true);
+    const { user } = renderApp([card]);
+    await screen.findByText('3 de 5 sellos');
+
+    offerInstall('dismissed');
+    await user.click(screen.getByRole('button', { name: action }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: action })).toHaveAttribute('aria-expanded', 'false');
+    });
+    await user.click(screen.getByRole('button', { name: action }));
+
+    expect(screen.getByText('Tocá el menú del navegador (⋮).')).toBeVisible();
+  });
+
+  it('en iPhone muestra los pasos y no lleva manifest: el ícono tiene que guardar el link', async () => {
+    vi.spyOn(browser, 'isAppleMobile').mockReturnValue(true);
+    const { user } = renderApp([card]);
+
+    await user.click(await screen.findByRole('button', { name: action }));
+
+    expect(screen.getByText(/Elegí «Agregar a inicio»/)).toBeVisible();
+    expect(document.querySelector('link[rel="manifest"]')).toBeNull();
+    expect(document.querySelector('link[rel="apple-touch-icon"]')).not.toBeNull();
+    expect(document.querySelector('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
+      'content',
+      mockBusiness.name,
+    );
+  });
+
+  it('en Chrome de iPhone, los pasos son los de Chrome y se puede llevar el link a Safari', async () => {
+    vi.spyOn(browser, 'isAppleMobile').mockReturnValue(true);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1',
+    );
+    const { user } = renderApp([card]);
+
+    await user.click(await screen.findByRole('button', { name: action }));
+    expect(screen.getByText(/al lado de la barra de direcciones/)).toBeVisible();
+
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await user.click(screen.getByRole('button', { name: 'Copiar link para Safari' }));
+    expect(await screen.findByText(/Link copiado/)).toBeInTheDocument();
+    expect(write).toHaveBeenCalledWith(window.location.href);
+  });
+
+  it('en Safari no hace falta copiar el link', async () => {
+    vi.spyOn(browser, 'isAppleMobile').mockReturnValue(true);
+    vi.spyOn(browser, 'appleBrowser').mockReturnValue('safari');
+    const { user } = renderApp([card]);
+
+    await user.click(await screen.findByRole('button', { name: action }));
+    expect(screen.queryByRole('button', { name: 'Copiar link para Safari' })).not.toBeInTheDocument();
+  });
+
+  it('abierta desde el ícono, no se ofrece de nuevo', async () => {
+    vi.spyOn(browser, 'isAndroid').mockReturnValue(true);
+    vi.spyOn(browser, 'isStandalone').mockReturnValue(true);
+    renderApp([card]);
+
+    await screen.findByText('3 de 5 sellos');
+    expect(screen.queryByRole('button', { name: action })).not.toBeInTheDocument();
   });
 });

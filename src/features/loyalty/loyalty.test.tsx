@@ -115,6 +115,83 @@ describe('el detalle de una tarjeta', () => {
     expect(mockState.loyalty.programs[0]?.status).toBe('PAUSED');
   });
 
+  it('muestra el código de cada cliente', async () => {
+    renderApp([programPath]);
+
+    expect(await screen.findByText('Código K3F 9QX')).toBeInTheDocument();
+    expect(screen.getByText('Código B7N 2WZ')).toBeInTheDocument();
+  });
+
+  it('suma un sello desde la lista, espera el tiempo mínimo y lo deshace', async () => {
+    const { user } = renderApp([programPath]);
+
+    await user.click(await screen.findByRole('button', { name: 'Sumarle un sello a Ana' }));
+
+    expect(await screen.findByText('Sello sumado a Ana: 4 de 5.')).toBeInTheDocument();
+    expect(mockState.loyalty.members[0]?.stamps).toBe(4);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Sumarle un sello a Ana' })).toBeDisabled();
+    });
+    expect(screen.getByRole('button', { name: 'Sumarle un sello a Ana' })).toHaveAccessibleDescription(
+      /Próximo sello desde las/,
+    );
+    expect(screen.getByRole('button', { name: 'Sumarle un sello a Bruno' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Deshacer' }));
+    expect(await screen.findByText('Listo, lo deshicimos.')).toBeInTheDocument();
+    expect(mockState.loyalty.members[0]?.stamps).toBe(3);
+  });
+
+  it('avisa si ese sello completó la tarjeta', async () => {
+    givenMock.loyaltyMembers([{ ...ANA, stamps: 4 }, BRUNO]);
+    const { user } = renderApp([programPath]);
+
+    await user.click(await screen.findByRole('button', { name: 'Sumarle un sello a Ana' }));
+
+    expect(await screen.findByText('Ana completó la tarjeta. Ya puede canjear: Un café gratis.')).toBeInTheDocument();
+  });
+
+  it('el ADMIN quita un sello desde la lista, si tiene', async () => {
+    givenMock.businesses([{ ...mockBusiness, role: 'ADMIN' }]);
+    givenMock.loyaltyMembers([ANA, { ...BRUNO, stamps: 0 }]);
+    const { user } = renderApp([programPath]);
+
+    await user.click(await screen.findByRole('button', { name: 'Quitarle un sello a Ana' }));
+
+    expect(await screen.findByText('Le sacamos 1 sello a Ana. Quedan 2 de 5.')).toBeInTheDocument();
+    expect(mockState.loyalty.members[0]?.stamps).toBe(2);
+    expect(screen.getByRole('button', { name: 'Quitarle un sello a Bruno' })).toBeDisabled();
+  });
+
+  it.each(['OWNER', 'MEMBER'] as const)('un %s suma desde la lista pero no quita', async (role) => {
+    givenMock.businesses([{ ...mockBusiness, role }]);
+    renderApp([programPath]);
+
+    expect(await screen.findByRole('button', { name: 'Sumarle un sello a Ana' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Quitarle un sello/ })).not.toBeInTheDocument();
+  });
+
+  it('con la tarjeta pausada no ofrece sumar desde la lista', async () => {
+    givenMock.loyaltyPrograms([{ ...mockLoyaltyProgram, status: 'PAUSED' }]);
+    renderApp([programPath]);
+
+    expect(await screen.findByText('Ana')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sumarle un sello/ })).not.toBeInTheDocument();
+  });
+
+  it('deshacer un sello no pierde un borrado que estaba esperando', async () => {
+    const { user } = renderApp([programPath]);
+
+    await user.click(await screen.findByRole('button', { name: 'Borrar a Bruno' }));
+    await user.click(screen.getByRole('button', { name: 'Sumarle un sello a Ana' }));
+    await screen.findByText('Sello sumado a Ana: 4 de 5.');
+    await user.click(screen.getByRole('button', { name: 'Deshacer' }));
+
+    await waitFor(() => {
+      expect(mockState.loyalty.members.map((member) => member.name)).toEqual(['Ana']);
+    });
+  });
+
   it('un MEMBER ve los clientes pero no configura ni imprime', async () => {
     givenMock.businesses([{ ...mockBusiness, role: 'MEMBER' }]);
     renderApp([programPath]);
@@ -155,6 +232,29 @@ describe('la caja', () => {
     await user.click(await screen.findByRole('button', { name: 'Sucursal Norte' }));
     expect(await screen.findByRole('heading', { name: 'Caja de Sucursal Norte' })).toBeInTheDocument();
 
+    unmount();
+    renderApp(['/loyalty/register']);
+    expect(await screen.findByRole('heading', { name: 'Caja de Sucursal Norte' })).toBeInTheDocument();
+  });
+
+  it('desde el detalle de una sucursal abre la caja de esa sucursal y la recuerda', async () => {
+    const norte = {
+      ...mockLoyaltyProgram,
+      urn: 'urn:loyalty-program:norte',
+      slug: 'norte',
+      location: { urn: 'urn:location:norte', title: 'Sucursal Norte' as const, isActive: true },
+    };
+    givenMock.loyaltyPrograms([mockLoyaltyProgram, norte]);
+    // Este dispositivo tenía recordada la otra sucursal.
+    localStorage.setItem('opinara.loyalty-register', JSON.stringify({ [mockBusiness.urn]: mockLoyaltyProgram.urn }));
+    const { user, router, unmount } = renderApp([`/loyalty/programs/${encodeURIComponent(norte.urn)}`]);
+
+    await user.click(await screen.findByRole('link', { name: /Abrir la caja/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Caja de Sucursal Norte' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('');
+    });
     unmount();
     renderApp(['/loyalty/register']);
     expect(await screen.findByRole('heading', { name: 'Caja de Sucursal Norte' })).toBeInTheDocument();

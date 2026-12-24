@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import { Field } from '@/components/field';
 import { useToast } from '@/components/toast-context';
@@ -16,39 +16,39 @@ import { editProgramSchema, type EditProgramValues } from '../api/validation';
 import { useUpdateProgram } from '../queries';
 import { RewardFields } from './create-program-form';
 
-/** Premio, sellos, condiciones y tiempo mínimo; y pausar o reactivar. Solo OWNER y ADMIN. */
+const valuesOf = (program: LoyaltyProgram): EditProgramValues => ({
+  rewardDescription: program.rewardDescription,
+  rewardHidden: program.rewardHidden,
+  stampsRequired: program.stampsRequired,
+  milestones: program.milestones,
+  terms: program.terms ?? '',
+  stampCooldownMinutes: program.stampCooldownMinutes,
+});
+
+/** Premios, sellos, condiciones, y tiempo mínimo; pausar o reactivar. Solo OWNER y ADMIN. */
 export function ProgramSettings({ businessUrn, program }: { businessUrn: string; program: LoyaltyProgram }) {
   const updateMutation = useUpdateProgram(businessUrn, program.urn);
   const toast = useToast();
   const [submitError, setSubmitError] = useState<unknown>(null);
 
+  const form = useForm<EditProgramValues>({
+    resolver: zodResolver(editProgramSchema),
+    defaultValues: valuesOf(program),
+  });
   const {
     register,
     handleSubmit,
     control,
     reset,
     formState: { errors, isSubmitting, isDirty },
-  } = useForm<EditProgramValues>({
-    resolver: zodResolver(editProgramSchema),
-    defaultValues: {
-      rewardDescription: program.rewardDescription,
-      stampsRequired: program.stampsRequired,
-      terms: program.terms ?? '',
-      stampCooldownMinutes: program.stampCooldownMinutes,
-    },
-  });
+  } = form;
   const stamps = useWatch({ control, name: 'stampsRequired' });
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null);
     try {
       const updated = await updateMutation.mutateAsync(values);
-      reset({
-        rewardDescription: updated.rewardDescription,
-        stampsRequired: updated.stampsRequired,
-        terms: updated.terms ?? '',
-        stampCooldownMinutes: updated.stampCooldownMinutes,
-      });
+      reset(valuesOf(updated));
       toast.show({ message: t.loyalty.program.saved });
     } catch (error) {
       setSubmitError(error);
@@ -79,7 +79,9 @@ export function ProgramSettings({ businessUrn, program }: { businessUrn: string;
         )}
 
         <form onSubmit={(event) => void onSubmit(event)} noValidate className="grid gap-4">
-          <RewardFields register={register} errors={errors} idPrefix="edit-program" />
+          <FormProvider {...form}>
+            <RewardFields idPrefix="edit-program" />
+          </FormProvider>
 
           {/* Si cambian los sellos, que se sepa antes de guardar a quién afecta. */}
           {Number.isFinite(stamps) && stamps !== program.stampsRequired && (

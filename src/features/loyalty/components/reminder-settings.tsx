@@ -16,6 +16,7 @@ import { describedBy } from '@/lib/described-by';
 import { type UpdateProgramInput } from '../api/loyalty-api';
 import { type LoyaltyProgram } from '../api/schemas';
 import { INACTIVE_DAYS, reminderMessageSchema, type ReminderMessageValues } from '../api/validation';
+import { nextClientReward } from '../program-rewards';
 import { useUpdateProgram } from '../queries';
 import { renderReminder } from '../reminder-message';
 
@@ -94,12 +95,13 @@ export function ReminderSettings({
   );
 
   const stamps = SAMPLE_STAMPS[kind](program.stampsRequired);
+  const reward = nextClientReward(program, stamps);
   const preview = renderReminder(message, {
     name: r.previewName,
     stamps,
     stampsRequired: program.stampsRequired,
-    missingStamps: program.stampsRequired - stamps,
-    rewardDescription: program.rewardDescription,
+    missingStamps: reward.stamps - stamps,
+    rewardDescription: reward.description,
     businessName: business.name,
     locationTitle: program.location.title,
     cardUrl: r.previewLink,

@@ -3,6 +3,28 @@ import { z } from 'zod';
 export const loyaltyProgramStatusSchema = z.enum(['ACTIVE', 'PAUSED']);
 export type LoyaltyProgramStatus = z.infer<typeof loyaltyProgramStatusSchema>;
 
+/** Un premio intermedio: se alcanza antes de completar la tarjeta y no gasta sellos. */
+const loyaltyMilestoneSchema = z.object({
+  id: z.string(),
+  stamps: z.number(),
+  description: z.string(),
+  hidden: z.boolean(),
+});
+
+/** Un premio como lo ve el cliente. `hidden`: es sorpresa y todavía no lo alcanzó (viene sin decir cuál es). */
+export const clientLoyaltyRewardSchema = z.object({
+  stamps: z.number(),
+  description: z.string(),
+  hidden: z.boolean(),
+  /** `CLAIMED` solo en los intermedios: canjear el final empieza otra vuelta. */
+  status: z.enum(['PENDING', 'AVAILABLE', 'CLAIMED']),
+});
+export type ClientLoyaltyReward = z.infer<typeof clientLoyaltyRewardSchema>;
+
+/** El mismo premio como lo ve el local: siempre dice cuál es. `milestoneId` es `null` en el final. */
+export const loyaltyRewardSchema = clientLoyaltyRewardSchema.extend({ milestoneId: z.string().nullable() });
+export type LoyaltyReward = z.infer<typeof loyaltyRewardSchema>;
+
 /** El programa de una sucursal: "con N sellos, tal premio". Uno por sucursal. */
 export const loyaltyProgramSchema = z.object({
   urn: z.string(),
@@ -12,6 +34,10 @@ export const loyaltyProgramSchema = z.object({
   status: loyaltyProgramStatusSchema,
   stampsRequired: z.number(),
   rewardDescription: z.string(),
+  /** Premio sorpresa: el cliente no sabe cuál es hasta alcanzarlo. */
+  rewardHidden: z.boolean(),
+  /** Premios intermedios, ordenados por sellos. */
+  milestones: z.array(loyaltyMilestoneSchema),
   terms: z.string().nullable(),
   stampCooldownMinutes: z.number(),
   /** La plantilla del recordatorio por WhatsApp que se usa (la propia o la recomendada). */
@@ -40,6 +66,8 @@ export const loyaltyMemberSchema = z.object({
   stamps: z.number(),
   stampsRequired: z.number(),
   rewardAvailable: z.boolean(),
+  /** Los premios intermedios y el final, en orden. */
+  rewards: z.array(loyaltyRewardSchema),
   totalStamps: z.number(),
   totalRedemptions: z.number(),
   lastStampAt: z.string().nullable(),
@@ -86,6 +114,8 @@ export const loyaltyActionResultSchema = z.object({
   event: loyaltyEventSchema,
   /** Este sello completó la tarjeta. */
   rewardReached: z.boolean(),
+  /** El premio que alcanzó con este sello, intermedio o final. */
+  reachedReward: loyaltyRewardSchema.nullable(),
 });
 export type LoyaltyActionResult = z.infer<typeof loyaltyActionResultSchema>;
 
@@ -124,7 +154,12 @@ const publicBusinessSchema = z.object({
 export const loyaltySignupSchema = z.object({
   business: publicBusinessSchema,
   location: z.object({ title: z.string() }),
-  program: z.object({ rewardDescription: z.string(), stampsRequired: z.number(), terms: z.string().nullable() }),
+  program: z.object({
+    rewardDescription: z.string(),
+    stampsRequired: z.number(),
+    rewards: z.array(clientLoyaltyRewardSchema),
+    terms: z.string().nullable(),
+  }),
   termsVersion: z.string(),
 });
 export type LoyaltySignup = z.infer<typeof loyaltySignupSchema>;
@@ -138,6 +173,7 @@ export const loyaltyCardSchema = z.object({
   program: z.object({
     rewardDescription: z.string(),
     stampsRequired: z.number(),
+    rewards: z.array(clientLoyaltyRewardSchema),
     terms: z.string().nullable(),
     /** Si se pueden sumar sellos ahora. Pausado, la tarjeta se ve igual. */
     active: z.boolean(),

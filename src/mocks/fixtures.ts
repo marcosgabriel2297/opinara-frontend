@@ -242,6 +242,8 @@ export const mockLoyaltyProgram: LoyaltyProgram = {
   status: 'ACTIVE',
   stampsRequired: 5,
   rewardDescription: 'Un café gratis',
+  rewardHidden: false,
+  milestones: [],
   terms: 'No acumulable con otras promociones.',
   stampCooldownMinutes: 10,
   reminderMessage: mockDefaultReminderMessage,
@@ -255,7 +257,7 @@ export const mockLoyaltyProgram: LoyaltyProgram = {
 };
 
 /** Clientes de la tarjeta: Ana a mitad de camino y Bruno con el premio listo. Con su token, para `/card`. */
-export const mockLoyaltyMembers: (LoyaltyMember & { cardToken: string })[] = [
+export const mockLoyaltyMembers: (LoyaltyMember & { cardToken: string; claimedMilestones?: string[] })[] = [
   {
     urn: 'urn:loyalty-member:ana',
     memberCode: 'K3F9QX',
@@ -266,6 +268,8 @@ export const mockLoyaltyMembers: (LoyaltyMember & { cardToken: string })[] = [
     stamps: 3,
     stampsRequired: 5,
     rewardAvailable: false,
+    // Los calcula el handler, con los premios del programa.
+    rewards: [],
     totalStamps: 3,
     totalRedemptions: 0,
     lastStampAt: null,
@@ -286,6 +290,8 @@ export const mockLoyaltyMembers: (LoyaltyMember & { cardToken: string })[] = [
     stamps: 5,
     stampsRequired: 5,
     rewardAvailable: true,
+    // Los calcula el handler, con los premios del programa.
+    rewards: [],
     totalStamps: 10,
     totalRedemptions: 1,
     lastStampAt: null,
