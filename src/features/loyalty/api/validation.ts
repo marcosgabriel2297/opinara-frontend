@@ -14,20 +14,49 @@ const cooldown = z
   .min(1, v.cooldownRange)
   .max(1440, v.cooldownRange);
 
-export const createProgramSchema = z.object({
-  locationUrn: z.string().min(1, v.locationRequired),
+export const MAX_MILESTONES = 10;
+
+const milestone = z.object({
+  /** Los que ya existen; uno nuevo va sin `id`. */
+  id: z.string().optional(),
+  stamps: z.number({ error: v.milestoneStamps }).int(v.milestoneStamps).min(1, v.milestoneStamps),
+  description: reward,
+  hidden: z.boolean(),
+});
+
+/** Los premios: los mismos campos al crear y al editar. */
+const rewardFields = z.object({
   rewardDescription: reward,
+  rewardHidden: z.boolean(),
   stampsRequired: stamps,
+  milestones: z.array(milestone).max(MAX_MILESTONES),
   terms,
 });
+export type RewardValues = z.infer<typeof rewardFields>;
+
+/** Los intermedios van antes del final y cada uno en su sello. */
+function checkMilestones({ stampsRequired, milestones }: RewardValues, context: z.RefinementCtx) {
+  milestones.forEach(({ stamps: at }, index) => {
+    const message =
+      at >= stampsRequired
+        ? v.milestoneBeforeFinal
+        : milestones.findIndex((other) => other.stamps === at) !== index
+          ? v.milestoneRepeated
+          : null;
+    if (message !== null) context.addIssue({ code: 'custom', path: ['milestones', index, 'stamps'], message });
+  });
+}
+
+export const createProgramSchema = rewardFields
+  .extend({ locationUrn: z.string().min(1, v.locationRequired) })
+  .superRefine(checkMilestones);
 export type CreateProgramValues = z.infer<typeof createProgramSchema>;
 
-export const editProgramSchema = z.object({
-  rewardDescription: reward,
-  stampsRequired: stamps,
-  terms,
-  stampCooldownMinutes: cooldown,
-});
+export const editProgramSchema = rewardFields
+  .extend({
+    stampCooldownMinutes: cooldown,
+  })
+  .superRefine(checkMilestones);
 export type EditProgramValues = z.infer<typeof editProgramSchema>;
 
 const r = t.loyalty.reminderSettings;

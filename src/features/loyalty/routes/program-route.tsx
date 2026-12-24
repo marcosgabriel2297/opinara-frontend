@@ -25,6 +25,7 @@ import { ProgramMembers } from '../components/program-members';
 import { ProgramSettings } from '../components/program-settings';
 import { ReminderSettings } from '../components/reminder-settings';
 import { type LoyaltyProgram } from '../api/schemas';
+import { rewardSummary } from '../program-rewards';
 import { useProgram, useProgramQr } from '../queries';
 
 /**
@@ -69,9 +70,7 @@ function ProgramDetail({ businessUrn, programUrn }: { businessUrn: string; progr
             title={program.location.title}
             description={
               <span className="inline-flex flex-wrap items-center gap-2">
-                {t.loyalty.rewardLine
-                  .replace('{count}', String(program.stampsRequired))
-                  .replace('{reward}', program.rewardDescription)}
+                {rewardSummary(program)}
                 <Badge variant={program.status === 'ACTIVE' ? 'success' : 'outline'}>
                   {t.loyalty.status[program.status]}
                 </Badge>
@@ -79,7 +78,7 @@ function ProgramDetail({ businessUrn, programUrn }: { businessUrn: string; progr
             }
             actions={
               <Button asChild>
-                <Link to={paths.loyaltyRegister}>
+                <Link to={paths.loyaltyRegisterFor(program.urn)}>
                   <ScanLineIcon aria-hidden />
                   {t.loyalty.openRegister}
                 </Link>

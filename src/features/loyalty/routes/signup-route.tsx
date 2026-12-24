@@ -16,7 +16,9 @@ import { describedBy } from '@/lib/described-by';
 import { signupSchema, type SignupValues } from '../api/validation';
 import { rememberCardToken } from '../card-storage';
 import { PublicShell } from '../components/public-shell';
+import { RewardsList } from '../components/rewards-list';
 import { StampDots } from '../components/stamp-dots';
+import { rewardStamps } from '../program-rewards';
 import { useRegister, useSignup } from '../queries';
 
 /**
@@ -58,7 +60,13 @@ export default function SignupRoute() {
             .replace('{count}', String(program.stampsRequired))
             .replace('{reward}', program.rewardDescription)}
         </h1>
-        <StampDots stamps={0} total={program.stampsRequired} />
+        <StampDots
+          stamps={0}
+          total={program.stampsRequired}
+          rewardAt={rewardStamps(program.rewards)}
+          className="justify-center"
+        />
+        {program.rewards.length > 1 && <RewardsList rewards={program.rewards} />}
         <p className="text-muted-foreground text-sm">{t.loyalty.signup.intro}</p>
       </section>
 

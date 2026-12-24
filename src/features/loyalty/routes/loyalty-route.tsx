@@ -18,6 +18,7 @@ import { plural, t } from '@/i18n';
 
 import { CreateProgramForm } from '../components/create-program-form';
 import { LoyaltyUpsell } from '../components/loyalty-upsell';
+import { rewardSummary } from '../program-rewards';
 import { usePrograms, useReminders } from '../queries';
 
 /** Las tarjetas de sellos del negocio, una por sucursal, y la entrada a la caja. */
@@ -151,11 +152,7 @@ export default function LoyaltyRoute() {
                     >
                       {program.location.title}
                     </Link>
-                    <p className="text-muted-foreground truncate text-sm">
-                      {t.loyalty.rewardLine
-                        .replace('{count}', String(program.stampsRequired))
-                        .replace('{reward}', program.rewardDescription)}
-                    </p>
+                    <p className="text-muted-foreground truncate text-sm">{rewardSummary(program)}</p>
                   </div>
                   <Badge
                     variant={program.status === 'ACTIVE' ? 'success' : 'outline'}

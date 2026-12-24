@@ -33,9 +33,19 @@ export function getProgram(businessUrn: string, programUrn: string): Promise<Loy
   return api.get(program(businessUrn, programUrn), { schema: loyaltyProgramSchema });
 }
 
+export interface MilestoneInput {
+  /** Sin `id` es uno nuevo. */
+  id?: string | undefined;
+  stamps: number;
+  description: string;
+  hidden: boolean;
+}
+
 export interface CreateProgramInput {
   locationUrn: string;
   rewardDescription: string;
+  rewardHidden?: boolean;
+  milestones?: MilestoneInput[];
   stampsRequired?: number;
   terms?: string;
 }
@@ -47,6 +57,9 @@ export function createProgram(businessUrn: string, input: CreateProgramInput): P
 export interface UpdateProgramInput {
   status?: LoyaltyProgramStatus;
   rewardDescription?: string;
+  rewardHidden?: boolean;
+  /** Todos los intermedios: reemplaza a los que haya. */
+  milestones?: MilestoneInput[];
   stampsRequired?: number;
   /** Vacío borra las condiciones. */
   terms?: string;
@@ -95,12 +108,15 @@ export function addStamp(businessUrn: string, programUrn: string, memberCode: st
   });
 }
 
+/** Canjea un premio intermedio o, con `milestoneId` en `null`, el final. */
 export function redeemReward(
   businessUrn: string,
   programUrn: string,
   memberCode: string,
+  milestoneId: string | null,
 ): Promise<LoyaltyActionResult> {
   return api.post(`${program(businessUrn, programUrn)}/members/${enc(memberCode)}/redemptions`, {
+    body: milestoneId === null ? {} : { milestoneId },
     schema: loyaltyActionResultSchema,
   });
 }

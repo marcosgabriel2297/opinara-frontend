@@ -15,9 +15,13 @@ import { queryKeys } from '@/lib/query-keys';
 import { getCard } from '../api/public-loyalty-api';
 import { type LoyaltyCard } from '../api/schemas';
 import { cardTokenFromHash, forgetCardToken, readCardTokens, rememberCardToken } from '../card-storage';
+import { AddToHomeScreen } from '../components/add-to-home-screen';
 import { PublicShell } from '../components/public-shell';
+import { RewardsList } from '../components/rewards-list';
 import { StampDots } from '../components/stamp-dots';
+import { useCardInstallable, useHomeScreenName } from '../home-screen';
 import { formatMemberCode } from '../member-code';
+import { rewardStamps } from '../program-rewards';
 import { useCard, useDeleteCard, useSetCardReminders } from '../queries';
 import { whatsAppUrl } from '../whatsapp';
 
@@ -28,6 +32,7 @@ const cardHref = (token: string) => `${paths.loyaltyCard}#token=${token}`;
  * `/card` a secas siga andando, y si hay varias guardadas se elige cuál ver.
  */
 export default function CardRoute() {
+  useCardInstallable();
   const location = useLocation();
   const { hash } = location;
   // Recién dada de alta (viene del formulario): se ofrece guardar el link antes que nada.
@@ -130,7 +135,9 @@ function CardView({
   onDeleted: () => void;
 }) {
   const { member, program } = card;
-  const remaining = Math.max(0, program.stampsRequired - member.stamps);
+  useHomeScreenName(card.business.name);
+  const ready = program.rewards.filter((reward) => reward.status === 'AVAILABLE');
+  const next = program.rewards.find((reward) => reward.stamps > member.stamps);
   const c = t.loyalty.card;
 
   return (
@@ -142,27 +149,39 @@ function CardView({
           </h1>
           <p className="text-sm">{c.welcomeBody}</p>
           <SendToMe card={card} token={token} />
+          <AddToHomeScreen />
         </section>
       )}
 
       <section className="bg-card grid justify-items-center gap-4 rounded-xl border p-5 text-center shadow-sm">
         <p className="text-lg font-semibold">{member.name}</p>
-        <StampDots stamps={member.stamps} total={program.stampsRequired} size="lg" className="justify-center" />
+        <StampDots
+          stamps={member.stamps}
+          total={program.stampsRequired}
+          size="lg"
+          rewardAt={rewardStamps(program.rewards)}
+          className="justify-center"
+        />
         <p className="font-medium tabular-nums">
           {c.progress.replace('{count}', String(member.stamps)).replace('{total}', String(program.stampsRequired))}
         </p>
-        <div aria-live="polite">
-          {member.rewardAvailable ? (
-            <p className="bg-primary text-primary-foreground flex items-center gap-2 rounded-lg px-4 py-3 font-semibold">
+        <div aria-live="polite" className="grid gap-2">
+          {ready.map((reward) => (
+            <p
+              key={reward.stamps}
+              className="bg-primary text-primary-foreground flex items-center gap-2 rounded-lg px-4 py-3 font-semibold"
+            >
               <GiftIcon aria-hidden className="size-5 shrink-0" />
-              {c.rewardReady.replace('{reward}', program.rewardDescription)}
+              {c.rewardReady.replace('{reward}', reward.description)}
             </p>
-          ) : (
+          ))}
+          {next !== undefined && (
             <p className="text-muted-foreground text-sm">
-              {plural(remaining, c.remaining).replace('{reward}', program.rewardDescription)}
+              {plural(next.stamps - member.stamps, c.remaining).replace('{reward}', next.description)}
             </p>
           )}
         </div>
+        {program.rewards.length > 1 && <RewardsList rewards={program.rewards} />}
         {!program.active && (
           <Alert variant="warning">
             <AlertDescription>{c.paused}</AlertDescription>
@@ -193,6 +212,8 @@ function CardView({
         )}
       </section>
 
+      {!registered && <AddToHomeScreen />}
+
       {program.terms !== null && (
         <section className="grid gap-1 text-sm">
           <h2 className="font-medium">{c.terms}</h2>
@@ -202,11 +223,7 @@ function CardView({
 
       <details className="bg-card rounded-lg border px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">{c.keepTitle}</summary>
-        <ul className="text-muted-foreground mt-2 grid gap-1.5">
-          <li>{c.keepIos}</li>
-          <li>{c.keepAndroid}</li>
-          <li>{c.keepLink}</li>
-        </ul>
+        <p className="text-muted-foreground mt-2">{c.keepLink}</p>
         {!registered && (
           <div className="mt-3">
             <SendToMe card={card} token={token} />

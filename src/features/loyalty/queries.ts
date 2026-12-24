@@ -91,8 +91,8 @@ export function useRegisterActions(businessUrn: string) {
       onSettled: refresh,
     }),
     redeem: useMutation({
-      mutationFn: (input: { programUrn: string; memberCode: string }) =>
-        loyaltyApi.redeemReward(businessUrn, input.programUrn, input.memberCode),
+      mutationFn: (input: { programUrn: string; memberCode: string; milestoneId: string | null }) =>
+        loyaltyApi.redeemReward(businessUrn, input.programUrn, input.memberCode, input.milestoneId),
       onSettled: refresh,
     }),
     removeStamps: useMutation({
